@@ -2,8 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Play, Film, Bookmark, Calendar, Clock, Tv, Star } from 'lucide-react';
 import { useStore } from '../store/useStore';
-import { getMovieDetails, getTVDetails, getBackdropUrl, getPosterUrl, getTitle, getReleaseYear } from '../lib/tmdb';
-import { Movie, MovieDetails } from '../types';
+import { getMovieDetails, getTVDetails, getBackdropUrl, getTitle, getReleaseYear } from '../lib/tmdb';
+import { MovieDetails } from '../types';
 import { GlassButton } from './ui/GlassButton';
 
 const LOGO_BASE = 'https://image.tmdb.org/t/p/w500';
@@ -13,7 +13,6 @@ const MediaModal: React.FC = () => {
     isModalOpen,
     setIsModalOpen,
     selectedMedia,
-    setSelectedMedia,
     addToWatchlist,
     removeFromWatchlist,
     isInWatchlist,

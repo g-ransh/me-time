@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
-import { Movie, Genre } from '../types';
+import { Movie, Genre, SportEvent } from '../types';
 
 export interface ContinueWatchingItem {
   id: number;
@@ -15,6 +15,18 @@ export interface ToastItem {
   id: string;
   message: string;
   type: 'success' | 'error' | 'info';
+}
+
+export type ActiveTabType = 'home' | 'movies' | 'series' | 'sports' | 'search' | 'genres' | 'watchlist';
+
+export interface PlayerMediaPayload {
+  id: number;
+  type: 'movie' | 'tv' | 'sports';
+  season?: number;
+  episode?: number;
+  movie?: Movie;
+  sportEvent?: SportEvent;
+  initialSourceIndex?: number;
 }
 
 interface AppState {
@@ -51,25 +63,13 @@ interface AppState {
   removeFromContinueWatching: (id: number) => void;
 
   // Active Tab
-  activeTab: 'home' | 'movies' | 'series' | 'search' | 'genres' | 'watchlist';
-  setActiveTab: (tab: 'home' | 'movies' | 'series' | 'search' | 'genres' | 'watchlist') => void;
+  activeTab: ActiveTabType;
+  setActiveTab: (tab: ActiveTabType) => void;
 
   // Player
-  playerMedia: {
-    id: number;
-    type: 'movie' | 'tv';
-    season?: number;
-    episode?: number;
-    movie?: Movie;
-  } | null;
+  playerMedia: PlayerMediaPayload | null;
   isPlayerOpen: boolean;
-  setPlayerMedia: (media: {
-    id: number;
-    type: 'movie' | 'tv';
-    season?: number;
-    episode?: number;
-    movie?: Movie;
-  } | null) => void;
+  setPlayerMedia: (media: PlayerMediaPayload | null) => void;
   setIsPlayerOpen: (open: boolean) => void;
 
   // Toasts

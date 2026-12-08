@@ -6,7 +6,7 @@ export const AuthController = {
   /**
    * Example login handler showing how to drop tokens into hardened cookies
    */
-  async mockLogin(req: Request, res: Response): Promise<void> {
+  async mockLogin(_req: Request, res: Response): Promise<void> {
     // ... validation and password checks would occur here ...
     const mockUserId = "uuid-randomized-user-id";
     const token = generateAccessToken(mockUserId);
@@ -25,7 +25,7 @@ export const AuthController = {
   /**
    * Bulletproof logout logic that explicitly clears session traces from the client configuration
    */
-  async logout(req: Request, res: Response): Promise<void> {
+  async logout(_req: Request, res: Response): Promise<void> {
     // Explicitly destroys and invalidates the authentication cookie path directly on the server response
     res.clearCookie('auth_token', {
       httpOnly: true,

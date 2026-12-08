@@ -92,3 +92,41 @@ export type MediaType = 'movie' | 'tv' | 'all';
 export interface SearchResult extends Movie {
   media_type: string;
 }
+
+// ── Live Sports Types ──
+
+export type SportProviderId = 'offside' | 'streamfree' | 'aurasports' | 'daddylive';
+
+export interface SportStreamSource {
+  id: string;
+  provider: SportProviderId;
+  name: string;
+  quality: string;
+  embedUrl: string;
+  isLive: boolean;
+}
+
+export interface SportEvent {
+  id: string;
+  matchKey: string;
+  title: string;
+  sport: string;
+  league: string;
+  homeTeam?: string;
+  awayTeam?: string;
+  homeLogo?: string;
+  awayLogo?: string;
+  posterUrl?: string;
+  startsAt: string;
+  liveUntil?: string;
+  isLive: boolean;
+  viewers?: number;
+  sources: SportStreamSource[];
+}
+
+export interface SportsSnapshot {
+  events: SportEvent[];
+  liveEvents: SportEvent[];
+  categories: string[];
+  updatedAt: string;
+}
