@@ -1,7 +1,7 @@
-import React, { Component, ErrorInfo, ReactNode, useEffect } from 'react';
+import React, { Component, ErrorInfo, ReactNode, useState, useEffect } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { AnimatePresence, motion } from 'framer-motion';
 import { useStore } from './store/useStore';
+import { getTrending, getBackdropUrl } from './lib/tmdb';
 import Navbar from './components/Navbar';
 import HomePage from './components/HomePage';
 import MoviesPage from './components/MoviesPage';
@@ -36,20 +36,21 @@ class AppErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState>
   }
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
-    console.error('MeTime UI Error:', error, info.componentStack);
+    console.error('metime UI Error:', error, info.componentStack);
   }
 
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-[#050508] text-white flex flex-col items-center justify-center p-6 text-center">
-          <h1 className="text-xl font-bold mb-2">Something went wrong loading MeTime</h1>
-          <p className="text-sm text-red-400 bg-red-950/40 border border-red-500/30 rounded-md px-4 py-2 mb-4 max-w-lg font-mono">
+        <div className="min-h-screen bg-[#07090d] text-white flex flex-col items-center justify-center p-6 text-center">
+          <h1 className="text-xl font-semibold mb-2">Something went wrong loading metime</h1>
+          <p className="text-sm text-zinc-300 liquid-glass-surface rounded-2xl px-5 py-3 mb-5 max-w-lg">
             {this.state.errorMessage}
           </p>
           <button
+            type="button"
             onClick={() => window.location.reload()}
-            className="px-4 py-2 rounded-md bg-red-600 hover:bg-red-500 text-xs font-semibold cursor-pointer"
+            className="liquid-glass-prominent px-6 py-2.5 rounded-full text-sm cursor-pointer"
           >
             Reload App
           </button>
@@ -73,74 +74,76 @@ const queryClient = new QueryClient({
 
 const AppContent: React.FC = () => {
   const { activeTab } = useStore();
+  const [ambientBackdrop, setAmbientBackdrop] = useState<string>('');
 
   useEffect(() => {
-    const domains = [
-      'https://vidsrc.to',
-      'https://vidsrc.me',
-      'https://offside.st',
-      'https://streamfree.top',
-      'https://aurasports.xyz',
-    ];
-
-    domains.forEach((domain) => {
-      if (!document.querySelector(`link[href="${domain}"][rel="preconnect"]`)) {
-        const preconnect = document.createElement('link');
-        preconnect.rel = 'preconnect';
-        preconnect.href = domain;
-        preconnect.crossOrigin = 'anonymous';
-        document.head.appendChild(preconnect);
+    const onAmbientChange = (e: Event) => {
+      const custom = e as CustomEvent<string>;
+      if (custom.detail) {
+        setAmbientBackdrop(custom.detail);
       }
-
-      if (!document.querySelector(`link[href="${domain}"][rel="dns-prefetch"]`)) {
-        const prefetch = document.createElement('link');
-        prefetch.rel = 'dns-prefetch';
-        prefetch.href = domain;
-        document.head.appendChild(prefetch);
-      }
-    });
+    };
+    window.addEventListener('metime:ambient', onAmbientChange);
+    return () => window.removeEventListener('metime:ambient', onAmbientChange);
   }, []);
+
+  useEffect(() => {
+    if (ambientBackdrop) return;
+    let active = true;
+    getTrending('all', 'week')
+      .then((res) => {
+        if (!active) return;
+        const firstWithBackdrop = (res.results || []).find((m) => Boolean(m.backdrop_path));
+        if (firstWithBackdrop?.backdrop_path) {
+          setAmbientBackdrop(getBackdropUrl(firstWithBackdrop.backdrop_path, 'w780'));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [ambientBackdrop]);
 
   const pages: Record<string, React.ReactElement> = {
     home: <HomePage />,
     movies: <MoviesPage />,
     series: <SeriesPage />,
-    sports: <SportsLivePage />,
-    search: <SearchPage />,
     genres: <GenresPage />,
     watchlist: <WatchlistPage />,
+    sports: <SportsLivePage />,
+    search: <SearchPage />,
   };
 
   return (
-    <div className="relative min-h-screen bg-[#050508] text-white" style={{ fontFamily: 'Outfit, Inter, sans-serif' }}>
-      <div className="fixed inset-0 pointer-events-none overflow-hidden">
-        <div className="absolute -top-40 -left-40 w-[700px] h-[700px] bg-red-600/10 rounded-full blur-[140px] animate-float" style={{ animationDuration: '12s' }} />
-        <div className="absolute top-1/3 -right-40 w-[600px] h-[600px] bg-rose-600/8 rounded-full blur-[120px] animate-float" style={{ animationDuration: '15s' }} />
-        <div className="absolute -bottom-40 left-1/3 w-[600px] h-[600px] bg-red-900/10 rounded-full blur-[140px] animate-float" style={{ animationDuration: '18s' }} />
+    <div className="relative min-h-screen bg-[#07090d] text-white flex flex-col overflow-x-hidden">
+      {/* Atmospheric Blurred Image Layer across all tabs */}
+      <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden">
+        {ambientBackdrop && (
+          <img
+            src={ambientBackdrop}
+            alt=""
+            aria-hidden="true"
+            className="w-full h-full object-cover scale-125 blur-[72px] saturate-[165%] opacity-35 transition-opacity duration-700"
+          />
+        )}
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(circle at 50% 18%, rgba(16, 44, 56, 0.42) 0%, rgba(7, 9, 13, 0.88) 65%, rgba(7, 9, 13, 0.96) 100%)',
+          }}
+        />
       </div>
 
       <Navbar />
-
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={activeTab}
-          initial={{ opacity: 0, y: 15 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -10 }}
-          transition={{ duration: 0.3, ease: [0.4, 0, 0.2, 1] }}
-        >
-          {pages[activeTab] || <HomePage />}
-        </motion.div>
-      </AnimatePresence>
-
-      <Footer />
-
+      <main className="relative z-10 flex-1">{pages[activeTab] || <HomePage />}</main>
+      <div className="relative z-10">
+        <Footer />
+      </div>
       <MediaModal />
       <VideoPlayer />
       <Toast />
       <BackToTop />
-
-      <div className="fixed bottom-0 left-0 right-0 h-1 bg-gradient-to-r from-red-600 via-rose-500 to-red-400 opacity-40" />
     </div>
   );
 };
