@@ -1,166 +1,129 @@
-import React, { useEffect, useRef } from 'react';
-import { motion } from 'framer-motion';
-import { Search, Film, Home, Compass, Settings, User, Tv, Radio } from 'lucide-react';
+import React, { useState } from 'react';
+import { Search, Menu, X } from 'lucide-react';
 import { useStore, ActiveTabType } from '../store/useStore';
 
+const NAV_ITEMS: { id: ActiveTabType; label: string }[] = [
+  { id: 'home', label: 'Home' },
+  { id: 'movies', label: 'Movies' },
+  { id: 'series', label: 'Series' },
+  { id: 'genres', label: 'Discover' },
+  { id: 'watchlist', label: 'List' },
+  { id: 'sports', label: 'Sports' },
+];
+
 const Navbar: React.FC = () => {
-  const {
-    activeTab,
-    setActiveTab,
-    isSearchOpen,
-  } = useStore();
+  const { activeTab, setActiveTab, watchlist } = useStore();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const searchRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (isSearchOpen && searchRef.current) searchRef.current.focus();
-  }, [isSearchOpen]);
-
-  const navItems: { id: ActiveTabType; label: string }[] = [
-    { id: 'home', label: 'Home' },
-    { id: 'movies', label: 'Movies' },
-    { id: 'series', label: 'Series' },
-    { id: 'sports', label: 'Sports Live' },
-    { id: 'genres', label: 'Discover' },
-    { id: 'watchlist', label: 'My List' },
-  ];
-
-  const thinWaterStyle: React.CSSProperties = {
-    backgroundColor: 'rgba(13, 17, 23, 0.15)',
-    backdropFilter: 'blur(5px) saturate(180%) brightness(100%)',
-    WebkitBackdropFilter: 'blur(5px) saturate(180%) brightness(100%)',
-    fontFamily: '"Inter", sans-serif',
+  const handleNavigate = (tab: ActiveTabType) => {
+    setActiveTab(tab);
+    setMobileMenuOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   return (
     <>
-      {/* ── Top Custom Fluid Navigation Dock ── */}
-      <motion.header
-        className="fixed top-6 left-1/2 -translate-x-1/2 z-50 flex justify-center w-auto max-w-[95vw]"
-        initial={{ y: -80, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
-        style={{ fontFamily: '"Inter", sans-serif' }}
-      >
-        <div
-          className="flex items-center gap-[32px] p-[6px_10px] rounded-full select-none"
-          style={{
-            ...thinWaterStyle,
-            border: 'none',
-            boxShadow: '0 0px 1px rgba(0, 0, 0, 0.1), inset 0 1px 1px rgba(255, 255, 255, 0.05)',
-          }}
+      <header className="fixed top-0 inset-x-0 z-50 h-20 px-4 sm:px-8 lg:px-12 flex items-center justify-between pointer-events-none">
+        {/* Left: Plain Brand Logo & Wordmark (NOT inside a pill) */}
+        <button
+          type="button"
+          onClick={() => handleNavigate('home')}
+          aria-label="metime Home"
+          className="pointer-events-auto flex items-center gap-2.5 text-white cursor-pointer select-none group drop-shadow-[0_2px_10px_rgba(0,0,0,0.65)]"
         >
-          {/* Brand Emblem */}
-          <motion.button
-            className="flex items-center justify-center w-[34px] h-[34px] rounded-full shrink-0 text-white/80 hover:text-white cursor-pointer"
-            onClick={() => setActiveTab('home')}
-            whileHover={{ scale: 1.15 }}
-            whileTap={{ scale: 1.05 }}
+          <svg
+            viewBox="0 0 24 24"
+            fill="currentColor"
+            className="w-6 h-6 text-white transition-transform duration-200 group-hover:scale-105"
           >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="w-[19px] h-[19px]">
-              <circle cx="12" cy="12" r="10" />
-              <circle cx="12" cy="12" r="3" />
-              <circle cx="12" cy="7" r="1" fill="currentColor" />
-              <circle cx="12" cy="17" r="1" fill="currentColor" />
-              <circle cx="7" cy="12" r="1" fill="currentColor" />
-              <circle cx="17" cy="12" r="1" fill="currentColor" />
-            </svg>
-          </motion.button>
+            <path d="M5.5 4.2a1 1 0 0 1 1.53-.85l12.4 7.8a1 1 0 0 1 0 1.7l-12.4 7.8A1 1 0 0 1 5.5 19.8V4.2Z" />
+          </svg>
+          <span className="font-display text-[20px] font-bold tracking-[-0.03em] text-white">
+            metime
+          </span>
+        </button>
 
-          {/* Main Navigation Row */}
-          <nav className="hidden md:flex items-center gap-[24px]">
-            {navItems.map((item) => {
-              const isActive = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => setActiveTab(item.id)}
-                  className="text-[14px] tracking-wide transition-all duration-200 relative py-0.5 cursor-pointer antialiased flex items-center gap-1.5 whitespace-nowrap"
-                  style={{
-                    color: isActive ? '#ffffff' : 'rgba(255, 255, 255, 0.7)',
-                    fontWeight: isActive ? 700 : 600,
-                  }}
-                  onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.color = 'rgba(255, 255, 255, 0.95)'; }}
-                  onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.color = 'rgba(255, 255, 255, 0.7)'; }}
-                >
-                  {item.id === 'sports' && (
-                    <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
-                  )}
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
-          </nav>
-
-          {/* Right Compact Utilities */}
-          <div className="flex items-center gap-[10px] text-white/35">
-            <motion.button
-              key="icon"
-              onClick={() => setActiveTab('search')}
-              className={`w-[34px] h-[34px] rounded-full flex items-center justify-center transition-colors border border-transparent hover:border-white/5 cursor-pointer ${
-                activeTab === 'search' ? 'text-white bg-white/10' : 'text-white/40 hover:text-white'
-              }`}
-              whileHover={{ scale: 1.10 }}
-              whileTap={{ scale: 1.00 }}
-            >
-              <Search size={15} />
-            </motion.button>
-
-            <motion.button
-              className="w-[34px] h-[34px] rounded-full flex items-center justify-center hidden md:flex hover:text-white transition-colors border border-transparent hover:border-white/5 cursor-pointer text-white/40"
-              whileHover={{ scale: 1.10 }}
-              whileTap={{ scale: 1.00 }}
-              title="Profile"
-            >
-              <User size={15} />
-            </motion.button>
-
-            <motion.button
-              className="w-[34px] h-[34px] rounded-full flex items-center justify-center hidden md:flex hover:text-white transition-colors border border-transparent hover:border-white/5 cursor-pointer text-white/40"
-              whileHover={{ scale: 1.10 }}
-              whileTap={{ scale: 1.00 }}
-              title="Settings"
-            >
-              <Settings size={15} />
-            </motion.button>
-          </div>
-        </div>
-      </motion.header>
-
-      {/* ── Compact Mobile Bottom Tab Bar ── */}
-      <div className="md:hidden fixed bottom-4 left-4 right-4 z-40">
-        <div
-          className="flex items-center justify-around py-2 rounded-xl"
-          style={{
-            ...thinWaterStyle,
-            boxShadow: '0 1px 1000px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.25)',
-          }}
+        {/* Center: Borderless Real Liquid Glass Navigation Pill Dock */}
+        <nav
+          aria-label="Primary Navigation"
+          className="pointer-events-auto hidden md:flex items-center gap-1 h-11 px-1.5 rounded-full liquid-glass-dock"
         >
-          {(
-            [
-              { id: 'home', label: 'Home', icon: Home },
-              { id: 'movies', label: 'Movies', icon: Film },
-              { id: 'series', label: 'Series', icon: Tv },
-              { id: 'sports', label: 'Live', icon: Radio },
-              { id: 'genres', label: 'Discover', icon: Compass },
-              { id: 'watchlist', label: 'My List', icon: User },
-            ] as const
-          ).map(({ id, label, icon: Icon }) => {
-            const isActive = activeTab === id;
+          {NAV_ITEMS.map((item) => {
+            const isActive = activeTab === item.id;
             return (
               <button
-                key={id}
-                onClick={() => setActiveTab(id)}
-                className="flex flex-col items-center gap-0.5 px-2.5 py-0.5 rounded-lg transition-all cursor-pointer antialiased"
-                style={{ color: isActive ? '#fff' : 'rgba(255,255,255,0.35)' }}
+                key={item.id}
+                type="button"
+                onClick={() => handleNavigate(item.id)}
+                className={`h-8 px-4 rounded-full text-[13px] transition-all cursor-pointer flex items-center gap-1.5 ${
+                  isActive
+                    ? 'bg-white/22 text-white font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.32)]'
+                    : 'text-white/75 hover:text-white hover:bg-white/[0.08] font-medium'
+                }`}
               >
-                <Icon size={15} className={id === 'sports' && isActive ? 'text-red-500' : ''} />
-                <span className="text-[10px] font-medium tracking-wide">{label}</span>
+                <span>{item.label}</span>
+                {item.id === 'watchlist' && watchlist.length > 0 && (
+                  <span className="px-1.5 py-0.2 text-[10px] rounded-full bg-white/15 text-white tabular-nums">
+                    {watchlist.length}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Right: Circular Liquid Glass Search Icon + Mobile Menu Icon */}
+        <div className="pointer-events-auto flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => handleNavigate('search')}
+            aria-label="Search"
+            title="Search"
+            className={`w-11 h-11 rounded-full flex items-center justify-center cursor-pointer ${
+              activeTab === 'search' ? 'liquid-glass-prominent' : 'liquid-glass'
+            }`}
+          >
+            <Search size={17} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((v) => !v)}
+            aria-label="Toggle Menu"
+            className="md:hidden liquid-glass w-11 h-11 rounded-full flex items-center justify-center cursor-pointer"
+          >
+            {mobileMenuOpen ? <X size={18} /> : <Menu size={18} />}
+          </button>
+        </div>
+      </header>
+
+      {/* Mobile Borderless Liquid Glass Sheet */}
+      {mobileMenuOpen && (
+        <div className="md:hidden fixed inset-x-4 top-22 z-40 rounded-[28px] liquid-glass-surface p-4 flex flex-col gap-1.5">
+          {NAV_ITEMS.map((item) => {
+            const isActive = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => handleNavigate(item.id)}
+                className={`w-full flex items-center justify-between px-5 py-3 rounded-full text-[15px] cursor-pointer transition-all ${
+                  isActive
+                    ? 'liquid-glass-prominent font-semibold'
+                    : 'text-white/85 hover:bg-white/10 font-medium'
+                }`}
+              >
+                <span>{item.label}</span>
+                {item.id === 'watchlist' && watchlist.length > 0 && (
+                  <span className="text-xs px-2.5 py-0.5 rounded-full bg-white/15 tabular-nums">
+                    {watchlist.length}
+                  </span>
+                )}
               </button>
             );
           })}
         </div>
-      </div>
+      )}
     </>
   );
 };

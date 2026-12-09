@@ -1,308 +1,237 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { motion } from 'framer-motion';
-import { Radio, Play, Search, Trophy, Clock, Tv, Users } from 'lucide-react';
-import { SportEvent, SportsSnapshot } from '../types';
-import { useStore } from '../store/useStore';
-import { GlassButton } from './ui/GlassButton';
+import { Radio, Play, RefreshCw, Tv } from 'lucide-react';
 import { fetchPublicSportsDirect } from '../lib/sportsClient';
+import { SportEvent } from '../types';
+import { useStore } from '../store/useStore';
 
 const SportsLivePage: React.FC = () => {
-  const { setPlayerMedia, setIsPlayerOpen, addToast } = useStore();
+  const [events, setEvents] = useState<SportEvent[]>([]);
+  const [selectedSport, setSelectedSport] = useState<string>('All');
+  const [liveOnly, setLiveOnly] = useState<boolean>(false);
+  const [loading, setLoading] = useState<boolean>(true);
 
-  const [snapshot, setSnapshot] = useState<SportsSnapshot | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [selectedCategory, setSelectedCategory] = useState<string>('All');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'live' | 'upcoming'>('all');
-  const [query, setQuery] = useState<string>('');
+  const { setPlayerMedia, setIsPlayerOpen } = useStore();
+
+  const loadSports = async () => {
+    setLoading(true);
+    try {
+      const snapshot = await fetchPublicSportsDirect();
+      setEvents(snapshot.events || []);
+    } catch {
+      setEvents([]);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    let active = true;
-    let eventSource: EventSource | null = null;
-
-    const loadSports = async () => {
-      try {
-        const res = await fetch('/api/sports');
-        if (res.ok) {
-          const data = (await res.json()) as SportsSnapshot;
-          if (active && data && Array.isArray(data.events)) {
-            setSnapshot(data);
-            setIsLoading(false);
-
-            eventSource = new EventSource('/api/sports/events');
-            eventSource.addEventListener('sports_update', (event: MessageEvent) => {
-              if (!active) return;
-              try {
-                const updated = JSON.parse(event.data) as SportsSnapshot;
-                setSnapshot(updated);
-              } catch {
-                // Ignore malformed SSE frame
-              }
-            });
-            return;
-          }
-        }
-      } catch {
-        // Express backend unreachable; fall through to direct public aggregator
-      }
-
-      const directSnapshot = await fetchPublicSportsDirect();
-      if (active) {
-        setSnapshot(directSnapshot);
-        setIsLoading(false);
-      }
-    };
-
-    void loadSports();
-
-    return () => {
-      active = false;
-      if (eventSource) eventSource.close();
-    };
+    loadSports();
   }, []);
 
   const categories = useMemo(() => {
-    const base = ['All', 'Football', 'Basketball', 'Wrestling', 'Combat Sports', 'Motorsport', 'Cricket'];
-    const dynamic = snapshot?.categories || [];
-    return Array.from(new Set([...base, ...dynamic]));
-  }, [snapshot]);
+    const set = new Set<string>(['All']);
+    events.forEach((ev) => {
+      if (ev.sport) set.add(ev.sport);
+    });
+    return Array.from(set);
+  }, [events]);
 
   const filteredEvents = useMemo(() => {
-    const events = snapshot?.events || [];
     return events.filter((ev) => {
-      if (selectedCategory !== 'All' && ev.sport.toLowerCase() !== selectedCategory.toLowerCase()) {
+      if (liveOnly && !ev.isLive) return false;
+      if (selectedSport !== 'All' && ev.sport.toLowerCase() !== selectedSport.toLowerCase()) {
         return false;
-      }
-      if (statusFilter === 'live' && !ev.isLive) return false;
-      if (statusFilter === 'upcoming' && ev.isLive) return false;
-      if (query.trim().length > 0) {
-        const q = query.toLowerCase();
-        const matchTitle = ev.title.toLowerCase().includes(q);
-        const matchLeague = ev.league.toLowerCase().includes(q);
-        const matchSport = ev.sport.toLowerCase().includes(q);
-        if (!matchTitle && !matchLeague && !matchSport) return false;
       }
       return true;
     });
-  }, [snapshot, selectedCategory, statusFilter, query]);
+  }, [events, selectedSport, liveOnly]);
 
-  const liveCount = snapshot?.liveEvents.length ?? 0;
-
-  const handleWatchEvent = (ev: SportEvent) => {
-    if (!ev.sources || ev.sources.length === 0) {
-      addToast('Stream starting soon. Check back near kickoff.', 'info');
-      return;
-    }
-    setPlayerMedia({
-      id: Date.now(),
-      type: 'sports',
-      sportEvent: ev,
-      initialSourceIndex: 0,
-    });
-    setIsPlayerOpen(true);
-  };
-
-  const formatStartTime = (iso: string) => {
-    try {
-      const d = new Date(iso);
-      return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    } catch {
-      return 'Scheduled';
-    }
+  const formatKickoff = (iso: string) => {
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return 'Scheduled';
+    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   };
 
   return (
-    <div className="min-h-screen bg-[#070708] text-[#FAFAFA] pt-28 pb-24 px-6 md:px-16 max-w-[1400px] mx-auto antialiased">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-8">
-        <div>
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-md bg-red-600/15 border border-red-500/30 text-red-400 text-xs font-semibold tracking-wide uppercase mb-3">
-            <Radio size={14} className="animate-pulse" />
-            <span>{liveCount} Live Broadcast{liveCount === 1 ? '' : 's'} Active</span>
-          </div>
-          <h1 className="text-3xl md:text-4xl font-bold tracking-tight text-white">
-            Sports Live
-          </h1>
-          <p className="text-sm text-[#A1A1AA] mt-1">
-            Real-time match feeds across Football, Basketball, Wrestling, Combat Sports, and Motorsport.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="relative">
-            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#A1A1AA]" />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search team or league..."
-              aria-label="Search live sports"
-              className="pl-9 pr-4 py-2 rounded-md bg-[#18181B] border border-[#27272A] text-sm text-white placeholder-[#71717A] focus:outline-none focus:border-red-500 w-60"
-            />
+    <div className="min-h-screen bg-[#09090b] text-white pt-24 pb-12">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+          <div>
+            <div className="flex items-center gap-2.5">
+              <h1 className="font-display text-2xl sm:text-3xl font-bold text-white">
+                Sports
+              </h1>
+              <span className="liquid-glass inline-flex items-center px-3 py-0.5 rounded-full text-[11px] font-semibold text-red-400 tabular-nums">
+                {events.filter((e) => e.isLive).length} LIVE
+              </span>
+            </div>
+            <p className="text-[13px] text-zinc-400 mt-1">
+              Live football, basketball, wrestling, MMA, cricket, and global sports feeds.
+            </p>
           </div>
 
-          <div className="flex items-center bg-[#18181B] border border-[#27272A] rounded-md p-1">
-            {(
-              [
-                { id: 'all', label: 'All' },
-                { id: 'live', label: 'Live Now' },
-                { id: 'upcoming', label: 'Upcoming' },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => setStatusFilter(tab.id)}
-                className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${
-                  statusFilter === tab.id
-                    ? 'bg-red-600 text-white'
-                    : 'text-[#A1A1AA] hover:text-white'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      <div className="flex items-center gap-2 overflow-x-auto pb-4 mb-8 border-b border-[#27272A] scrollbar-none">
-        {categories.map((cat) => {
-          const isSelected = selectedCategory.toLowerCase() === cat.toLowerCase();
-          return (
+          <div className="flex items-center gap-2">
             <button
-              key={cat}
-              onClick={() => setSelectedCategory(cat)}
-              className={`px-4 py-2 rounded-md text-xs font-semibold tracking-wide whitespace-nowrap transition-colors cursor-pointer border ${
-                isSelected
-                  ? 'bg-white text-[#09090B] border-white'
-                  : 'bg-[#18181B] text-[#A1A1AA] border-[#27272A] hover:text-white hover:border-[#3F3F46]'
+              type="button"
+              onClick={() => setLiveOnly((v) => !v)}
+              className={`px-4 py-1.5 rounded-full text-[13px] cursor-pointer transition-all ${
+                liveOnly
+                  ? 'liquid-glass-prominent font-semibold'
+                  : 'liquid-glass text-zinc-200 font-medium'
               }`}
             >
-              {cat}
+              Live Now Only
             </button>
-          );
-        })}
-      </div>
 
-      {isLoading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {Array.from({ length: 6 }).map((_, idx) => (
-            <div
-              key={idx}
-              className="h-56 rounded-lg bg-[#18181B] border border-[#27272A] animate-pulse p-5 flex flex-col justify-between"
+            <button
+              type="button"
+              onClick={loadSports}
+              aria-label="Refresh streams"
+              className="liquid-glass w-9 h-9 rounded-full flex items-center justify-center cursor-pointer"
             >
-              <div className="flex justify-between">
-                <div className="h-4 w-24 bg-[#27272A] rounded" />
-                <div className="h-4 w-16 bg-[#27272A] rounded" />
-              </div>
-              <div className="h-6 w-3/4 bg-[#27272A] rounded" />
-              <div className="h-9 w-full bg-[#27272A] rounded-md" />
-            </div>
-          ))}
+              <RefreshCw size={15} />
+            </button>
+          </div>
         </div>
-      ) : filteredEvents.length === 0 ? (
-        <div className="rounded-lg bg-[#18181B] border border-[#27272A] p-12 text-center">
-          <Trophy size={32} className="mx-auto text-[#71717A] mb-3" />
-          <h2 className="text-lg font-semibold text-white mb-1">No matches found</h2>
-          <p className="text-sm text-[#A1A1AA] mb-4">
-            There are no streams matching your active sport or status filter right now.
-          </p>
-          <button
-            onClick={() => {
-              setSelectedCategory('All');
-              setStatusFilter('all');
-              setQuery('');
-            }}
-            className="px-4 py-2 rounded-md bg-red-600 hover:bg-red-500 text-white text-xs font-semibold cursor-pointer"
-          >
-            Reset Filters
-          </button>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredEvents.map((ev) => {
-            const hasStream = ev.sources.length > 0;
+
+        <div className="flex items-center gap-2 overflow-x-auto scrollbar-hide pb-6">
+          {categories.map((sport) => {
+            const active = selectedSport === sport;
             return (
-              <motion.article
-                key={ev.id}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="rounded-lg bg-[#18181B] border border-[#27272A] hover:border-[#3F3F46] overflow-hidden flex flex-col justify-between transition-colors"
+              <button
+                key={sport}
+                type="button"
+                onClick={() => setSelectedSport(sport)}
+                className={`px-4 py-1.5 rounded-full text-[13px] whitespace-nowrap cursor-pointer transition-all ${
+                  active
+                    ? 'liquid-glass-prominent font-semibold'
+                    : 'liquid-glass text-zinc-300 hover:text-white font-medium'
+                }`}
               >
-                <div className="relative p-5">
-                  <div className="flex items-center justify-between gap-2 mb-4">
-                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
-                      <Trophy size={13} className="text-red-500" />
-                      {ev.sport} · {ev.league}
-                    </span>
-
-                    {ev.isLive ? (
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-red-600/20 text-red-400 text-[11px] font-bold uppercase">
-                        <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-ping" />
-                        LIVE
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-[#27272A] text-[#A1A1AA] text-[11px] font-medium">
-                        <Clock size={11} />
-                        {formatStartTime(ev.startsAt)}
-                      </span>
-                    )}
-                  </div>
-
-                  {(ev.homeLogo || ev.awayLogo) && (
-                    <div className="flex items-center gap-4 mb-3">
-                      {ev.homeLogo && (
-                        <img
-                          src={ev.homeLogo}
-                          alt={ev.homeTeam || 'Home team'}
-                          className="w-10 h-10 object-contain rounded-md bg-black/30 p-1"
-                        />
-                      )}
-                      {ev.awayLogo && (
-                        <img
-                          src={ev.awayLogo}
-                          alt={ev.awayTeam || 'Away team'}
-                          className="w-10 h-10 object-contain rounded-md bg-black/30 p-1"
-                        />
-                      )}
-                    </div>
-                  )}
-
-                  <h3 className="text-base font-bold text-white leading-snug line-clamp-2">
-                    {ev.title}
-                  </h3>
-
-                  <div className="flex items-center gap-4 mt-3 text-xs text-[#A1A1AA]">
-                    <span className="inline-flex items-center gap-1">
-                      <Tv size={13} />
-                      {ev.sources.length} {ev.sources.length === 1 ? 'Server' : 'Servers'}
-                    </span>
-                    {typeof ev.viewers === 'number' && ev.viewers > 0 && (
-                      <span className="inline-flex items-center gap-1">
-                        <Users size={13} />
-                        {ev.viewers.toLocaleString()} watching
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="px-5 pb-5 pt-2">
-                  <GlassButton
-                    variant="text"
-                    onClick={() => handleWatchEvent(ev)}
-                    className={`w-full !h-10 !rounded-md text-xs font-semibold justify-center ${
-                      hasStream
-                        ? '!bg-red-600 hover:!bg-red-500 text-white'
-                        : '!bg-[#27272A] text-[#A1A1AA]'
-                    }`}
-                  >
-                    <Play size={14} className="fill-current mr-2" />
-                    <span>{hasStream ? 'Watch Stream' : 'Starting Soon'}</span>
-                  </GlassButton>
-                </div>
-              </motion.article>
+                {sport}
+              </button>
             );
           })}
         </div>
-      )}
+
+        {loading ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-4 gap-y-7">
+            {Array.from({ length: 8 }).map((_, i) => (
+              <div key={i}>
+                <div className="aspect-video rounded-[22px] bg-[#141418] border border-white/[0.08]" />
+                <div className="h-4 w-3/4 bg-[#141418] rounded-full mt-2.5" />
+                <div className="h-3 w-1/2 bg-[#141418] rounded-full mt-1.5" />
+              </div>
+            ))}
+          </div>
+        ) : filteredEvents.length === 0 ? (
+          <div className="liquid-glass-surface rounded-[28px] py-16 px-6 text-center max-w-md mx-auto">
+            <Radio size={24} className="mx-auto mb-3 text-zinc-400" />
+            <h2 className="text-[16px] font-semibold text-white mb-1">No Matches Scheduled</h2>
+            <p className="text-[13px] text-zinc-400">
+              Switch categories or disable Live Now Only to view all upcoming broadcasts.
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-4 gap-y-7">
+            {filteredEvents.map((event) => {
+              const hasSources = event.sources && event.sources.length > 0;
+              return (
+                <div
+                  key={event.id}
+                  onClick={() => {
+                    if (!hasSources) return;
+                    setPlayerMedia({
+                      id: Date.now(),
+                      type: 'sports',
+                      sportEvent: event,
+                      initialSourceIndex: 0,
+                    });
+                    setIsPlayerOpen(true);
+                  }}
+                  className={`group select-none transition-transform ${
+                    hasSources ? 'cursor-pointer active:scale-[0.98]' : 'opacity-70 cursor-not-allowed'
+                  }`}
+                >
+                  <div className="apple-concentric-frame relative aspect-video overflow-hidden">
+                    {event.posterUrl ? (
+                      <img
+                        src={event.posterUrl}
+                        alt={event.title}
+                        loading="lazy"
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex flex-col items-center justify-center gap-2 bg-gradient-to-br from-[#141418] to-[#09090b] p-4">
+                        {event.homeLogo || event.awayLogo ? (
+                          <div className="flex items-center gap-4">
+                            {event.homeLogo && (
+                              <img
+                                src={event.homeLogo}
+                                alt={event.homeTeam || ''}
+                                className="w-11 h-11 object-contain"
+                              />
+                            )}
+                            <span className="text-xs font-bold text-zinc-500">VS</span>
+                            {event.awayLogo && (
+                              <img
+                                src={event.awayLogo}
+                                alt={event.awayTeam || ''}
+                                className="w-11 h-11 object-contain"
+                              />
+                            )}
+                          </div>
+                        ) : (
+                          <Tv size={26} className="text-zinc-600" />
+                        )}
+                      </div>
+                    )}
+
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/30" />
+
+                    {event.isLive ? (
+                      <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-red-600 text-white text-[11px] font-bold tracking-wide uppercase">
+                        LIVE
+                      </span>
+                    ) : (
+                      <span className="liquid-glass absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full text-zinc-100 text-[11px] font-medium tabular-nums">
+                        {formatKickoff(event.startsAt)}
+                      </span>
+                    )}
+
+                    <span className="liquid-glass absolute top-2.5 right-2.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium text-zinc-100">
+                      {event.sport}
+                    </span>
+
+                    <span className="liquid-glass absolute bottom-2.5 left-2.5 px-2.5 py-0.5 rounded-full text-[11px] text-zinc-200 tabular-nums">
+                      {hasSources
+                        ? `${event.sources.length} Stream${event.sources.length > 1 ? 's' : ''}`
+                        : 'Stream Soon'}
+                    </span>
+
+                    {hasSources && (
+                      <div className="absolute inset-0 bg-black/35 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                        <div className="liquid-glass-prominent w-12 h-12 rounded-full flex items-center justify-center">
+                          <Play size={18} className="fill-current translate-x-[1px]" />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 mt-2.5 px-0.5">
+                    <h3 className="text-[14px] font-medium text-zinc-100 truncate group-hover:text-white">
+                      {event.title}
+                    </h3>
+                    <span className="liquid-glass shrink-0 px-2.5 py-0.5 rounded-full text-[11px] text-zinc-300 max-w-[115px] truncate">
+                      {event.league}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
     </div>
   );
 };

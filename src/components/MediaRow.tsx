@@ -1,133 +1,93 @@
-import React, { useRef, useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import React, { useRef } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Movie } from '../types';
-import MediaCard from './MediaCard';
-import { GlassButton } from './ui/GlassButton';
+import MediaCard, { MediaCardSkeleton } from './MediaCard';
 
 interface MediaRowProps {
   title: string;
   movies: Movie[];
-  cardSize?: 'sm' | 'md' | 'lg';
+  isLoading?: boolean;
   showRank?: boolean;
+  onViewAll?: () => void;
 }
 
 const MediaRow: React.FC<MediaRowProps> = ({
   title,
   movies,
-  cardSize = 'md',
+  isLoading = false,
   showRank = false,
+  onViewAll,
 }) => {
   const scrollRef = useRef<HTMLDivElement>(null);
-  const [canScrollLeft, setCanScrollLeft] = useState(false);
-  const [canScrollRight, setCanScrollRight] = useState(true);
-  const [isHovered, setIsHovered] = useState(false);
 
-  // High-precision scroll control
-  const scroll = (direction: 'left' | 'right') => {
+  const handleScroll = (direction: 'left' | 'right') => {
     if (!scrollRef.current) return;
-    const scrollAmount = scrollRef.current.clientWidth * 0.85;
+    const distance = scrollRef.current.clientWidth * 0.78;
     scrollRef.current.scrollBy({
-      left: direction === 'left' ? -scrollAmount : scrollAmount,
+      left: direction === 'left' ? -distance : distance,
       behavior: 'smooth',
     });
   };
 
-  const handleScroll = () => {
-    if (!scrollRef.current) return;
-    const { scrollLeft, scrollWidth, clientWidth } = scrollRef.current;
-    setCanScrollLeft(scrollLeft > 0);
-    setCanScrollRight(scrollLeft + clientWidth < scrollWidth - 20);
-  };
+  const items = showRank ? movies.slice(0, 10) : movies;
 
-  useEffect(() => {
-    handleScroll();
-  }, [movies]);
-
-  // Locked style tokens inherited directly from your new embedded Navbar configuration specs
-  const navbarMatchGlassStyle: React.CSSProperties = {
-    backgroundColor: 'rgba(13, 17, 23, 0.1)',
-    backdropFilter: 'blur(4px) saturate(100%) brightness(100%)',
-    WebkitBackdropFilter: 'blur(4px) saturate(100%) brightness(100%)',
-    border: 'none',
-    boxShadow: '0 1px 1px rgba(0, 0, 0, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.05)',
-  };
-
-  if (!movies || movies.length === 0) return null;
+  if (!isLoading && items.length === 0) return null;
 
   return (
-    <motion.section
-      className="relative w-full py-1"
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
-      initial={{ opacity: 0 }}
-      whileInView={{ opacity: 1 }}
-      viewport={{ once: true, margin: '-100px' }}
-    >
-      {/* Row Header - Only render if a title is passed */}
-      {title && (
-        <div className="flex items-center justify-between px-6 md:px-12 mb-2">
-          <h2 className="text-lg md:text-[19px] font-semibold text-white/95 tracking-normal">
-            {title}
-          </h2>
-          
-          {/* Navigation Arrows - Upgraded to GlassButton primitive structures matching alignment layers */}
-          <AnimatePresence>
-            {isHovered && (
-              <div className="hidden md:flex items-center gap-2">
-                <GlassButton
-                  variant="icon"
-                  onClick={() => scroll('left')}
-                  disabled={!canScrollLeft}
-                  className={`!w-8 !h-8 !rounded-full flex items-center justify-center transition-all ${
-                    canScrollLeft ? 'text-white' : 'text-white/10 opacity-40 !cursor-not-allowed'
-                  }`}
-                  style={navbarMatchGlassStyle}
-                >
-                  <ChevronLeft size={16} />
-                </GlassButton>
-                
-                <GlassButton
-                  variant="icon"
-                  onClick={() => scroll('right')}
-                  disabled={!canScrollRight}
-                  className={`!w-8 !h-8 !rounded-full flex items-center justify-center transition-all ${
-                    canScrollRight ? 'text-white' : 'text-white/10 opacity-40 !cursor-not-allowed'
-                  }`}
-                  style={navbarMatchGlassStyle}
-                >
-                  <ChevronRight size={16} />
-                </GlassButton>
-              </div>
-            )}
-          </AnimatePresence>
-        </div>
-      )}
+    <section className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-5">
+      <div className="flex items-center justify-between gap-4 mb-4">
+        <h2 className="font-display text-[19px] sm:text-[21px] font-semibold text-white">
+          {title}
+        </h2>
 
-      {/* Media Carousel */}
-      <div className="relative group">
-        {/* Edge Fades for seamless integration */}
-        <div className={`absolute left-0 top-0 bottom-0 w-24 bg-gradient-to-r from-[#050505] to-transparent z-10 pointer-events-none transition-opacity duration-500 ${canScrollLeft ? 'opacity-100' : 'opacity-0'}`} />
-        <div className={`absolute right-0 top-0 bottom-0 w-24 bg-gradient-to-l from-[#050505] to-transparent z-10 pointer-events-none transition-opacity duration-500 ${canScrollRight ? 'opacity-100' : 'opacity-0'}`} />
+        <div className="flex items-center gap-2">
+          {onViewAll && (
+            <button
+              type="button"
+              onClick={onViewAll}
+              className="liquid-glass h-8 px-3.5 rounded-full text-[12px] font-medium text-zinc-200 hover:text-white cursor-pointer mr-1"
+            >
+              View All
+            </button>
+          )}
 
-        <div
-          ref={scrollRef}
-          onScroll={handleScroll}
-          className="flex gap-4 overflow-x-auto scrollbar-hide px-6 md:px-12 py-1"
-          style={{ scrollBehavior: 'smooth' }}
-        >
-          {movies.map((movie, i) => (
-            <MediaCard 
-              key={movie.id} 
-              movie={movie} 
-              index={i} 
-              size={cardSize} 
-              showRank={showRank} 
-            />
-          ))}
+          <button
+            type="button"
+            onClick={() => handleScroll('left')}
+            aria-label={`Scroll ${title} left`}
+            className="liquid-glass w-8 h-8 rounded-full flex items-center justify-center cursor-pointer"
+          >
+            <ChevronLeft size={16} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleScroll('right')}
+            aria-label={`Scroll ${title} right`}
+            className="liquid-glass w-8 h-8 rounded-full flex items-center justify-center cursor-pointer"
+          >
+            <ChevronRight size={16} />
+          </button>
         </div>
       </div>
-    </motion.section>
+
+      <div
+        ref={scrollRef}
+        className={`flex items-start overflow-x-auto scrollbar-hide pb-2 ${
+          showRank ? 'gap-5' : 'gap-4'
+        }`}
+      >
+        {isLoading
+          ? Array.from({ length: 8 }).map((_, i) => <MediaCardSkeleton key={i} />)
+          : items.map((movie, index) => (
+              <MediaCard
+                key={`${movie.id}-${index}`}
+                movie={movie}
+                rank={showRank ? index + 1 : undefined}
+              />
+            ))}
+      </div>
+    </section>
   );
 };
 

@@ -1,192 +1,132 @@
-import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowUpDown, Film, Tv } from 'lucide-react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { Trash2, Bookmark } from 'lucide-react';
 import { useStore } from '../store/useStore';
+import { getBackdropUrl } from '../lib/tmdb';
 import MediaCard from './MediaCard';
+import ContinueWatchingCard from './ContinueWatchingCard';
+
+type ListFilter = 'all' | 'movie' | 'tv';
 
 const WatchlistPage: React.FC = () => {
-  const { watchlist } = useStore();
-  
-  // Navigation active filter states
-  const [mediaFilter, setMediaFilter] = useState<'all' | 'movies' | 'series'>('all');
-  const [sortOrder, setSortOrder] = useState<'newest' | 'oldest'>('newest');
+  const {
+    watchlist,
+    removeFromWatchlist,
+    continueWatching,
+    setActiveTab,
+  } = useStore();
 
-  // Dynamic content payload filtering rules
-  const filteredWatchlist = watchlist.filter((item) => {
-    if (mediaFilter === 'movies') return item.media_type === 'movie' || !item.media_type;
-    if (mediaFilter === 'series') return item.media_type === 'tv';
-    return true;
-  });
+  const [filter, setFilter] = useState<ListFilter>('all');
 
-  // Premium Translucent Crystal Glass Shared Tokens (Matching your exact global app language)
-  const crystalGlassStyle = {
-    backgroundColor: 'rgba(255, 255, 255, 0.04)',
-    backgroundImage: 'linear-gradient(135deg, rgba(255,255,255,0.07) 0%, rgba(255,255,255,0.01) 100%)',
-    backdropFilter: 'blur(4px) saturate(170%) brightness(100%)',
-    WebkitBackdropFilter: 'blur(4px) saturate(170%) brightness(100%)',
-    border: '1px solid rgba(255, 255, 255, 0.13)',
-    boxShadow: 'inset 0 1px 0 0 rgba(255, 255, 255, 0.15)',
-  };
+  const filteredWatchlist = useMemo(() => {
+    return watchlist.filter((item) => {
+      const isTV =
+        item.media_type === 'tv' ||
+        (!item.media_type && ('first_air_date' in item || 'name' in item));
+      if (filter === 'movie') return !isTV;
+      if (filter === 'tv') return isTV;
+      return true;
+    });
+  }, [watchlist, filter]);
+
+  useEffect(() => {
+    const featured =
+      watchlist.find((w) => Boolean(w.backdrop_path)) ||
+      continueWatching.map((c: any) => c.movie || c).find((m: any) => Boolean(m?.backdrop_path));
+    if (featured?.backdrop_path) {
+      window.dispatchEvent(
+        new CustomEvent('metime:ambient', {
+          detail: getBackdropUrl(featured.backdrop_path, 'w780'),
+        })
+      );
+    }
+  }, [watchlist, continueWatching]);
 
   return (
-    <div 
-      className="min-h-screen pt-32 px-8 md:px-16 lg:px-24 pb-24 text-white select-none transition-colors duration-500"
-      style={{
-        background: 'radial-gradient(circle at 50% -20%, rgba(249, 115, 22, 0.45) 0%, rgba(2, 2, 4, 1) 65%)',
-        backgroundColor: '#020204'
-      }}
-    >
-      <div className="max-w-[1400px] mx-auto">
-        
-        {/* ── Page Header Title ── */}
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-          className="mb-8"
-        >
-          <h1 className="text-[34px] font-bold tracking-tight text-white antialiased">
-            Watch List
-          </h1>
-        </motion.div>
+    <div className="min-h-screen text-white pt-28 pb-16">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-14">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
+          <div>
+            <h1 className="font-display text-2xl sm:text-3xl font-bold text-white">My List</h1>
+            <p className="text-[13px] text-white/60 mt-1 tabular-nums">
+              {watchlist.length} saved {watchlist.length === 1 ? 'title' : 'titles'}
+            </p>
+          </div>
 
-        {/* ── Grid Interface Render Arena ── */}
-        <AnimatePresence mode="wait">
-          <motion.div
-            key="watchlist-content"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-          >
-            {watchlist.length === 0 ? (
-              /* Empty Watchlist State styled matching premium container tokens */
-              <motion.div
-                initial={{ opacity: 0, scale: 0.98 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.45 }}
-                className="flex flex-col items-center justify-center py-36 text-center rounded-2xl"
-                style={{
-                  backgroundColor: 'rgba(10, 10, 14, 0.05)',
-                  backgroundImage: 'linear-gradient(135deg, rgba(255,255,255,0.02) 0%, rgba(255,255,255,0.03) 100%)',
-                  backdropFilter: 'blur(4px) saturate(180%) brightness(100%)',
-                  WebkitBackdropFilter: 'blur(4px) saturate(180%) brightness(100%)',
-                  border: 'none',
-                  boxShadow: 'inset 0 1px 1px 0 rgba(255, 255, 255, 0.1)'
-                }}
+          <div className="liquid-glass-dock inline-flex items-center p-1 rounded-full self-start">
+            {(
+              [
+                { id: 'all', label: 'All' },
+                { id: 'movie', label: 'Movies' },
+                { id: 'tv', label: 'Series' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setFilter(tab.id)}
+                className={`px-4 py-1.5 rounded-full text-[13px] cursor-pointer transition-all ${
+                  filter === tab.id
+                    ? 'liquid-glass-prominent font-semibold'
+                    : 'text-white/75 hover:text-white font-medium'
+                }`}
               >
-                <div className="text-white/90 mb-5 select-none">
-                  <svg width="48" height="48" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" className="text-white/80">
-                    <circle cx="8" cy="12" r="2.5" fill="currentColor"/>
-                    <circle cx="8" cy="24" r="2.5" fill="currentColor"/>
-                    <circle cx="8" cy="36" r="2.5" fill="currentColor"/>
-                    <path d="M18 12H42" stroke="currentColor" strokeWidth="4" strokeLinecap="round"/>
-                    <path d="M18 24H42" stroke="currentColor" strokeWidth="4" strokeLinecap="round"/>
-                    <path d="M18 36H42" stroke="currentColor" strokeWidth="4" strokeLinecap="round"/>
-                  </svg>
-                </div>
-                <h3 className="text-[17px] font-medium text-white/80 mb-1.5 tracking-wide font-sans">Your list is empty</h3>
-                <p className="text-white/35 text-[13.5px] max-w-sm font-medium leading-normal tracking-wide font-sans">
-                  Add movies and series using the '+' icon on their cards.
-                </p>
-              </motion.div>
-            ) : (
-              /* Watchlist Active Layout Display */
-              <>
-                <motion.div 
-                  initial={{ opacity: 0, y: 4 }} 
-                  animate={{ opacity: 1, y: 0 }} 
-                  className="flex items-center justify-between mb-8 font-sans pointer-events-auto"
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {continueWatching.length > 0 && (
+          <div className="mb-10">
+            <h2 className="font-display text-[18px] font-semibold text-white mb-4">
+              Continue Watching
+            </h2>
+            <div className="flex items-start gap-4 overflow-x-auto scrollbar-hide pb-2">
+              {continueWatching.map((entry: any, idx: number) => (
+                <ContinueWatchingCard
+                  key={`cw-${entry?.id || entry?.movie?.id || idx}-${entry?.season || 0}-${entry?.episode || 0}`}
+                  entry={entry}
+                />
+              ))}
+            </div>
+          </div>
+        )}
+
+        {filteredWatchlist.length === 0 ? (
+          <div className="liquid-glass-surface rounded-[28px] py-16 px-6 text-center max-w-lg mx-auto">
+            <div className="liquid-glass w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-4 text-white/80">
+              <Bookmark size={20} />
+            </div>
+            <h2 className="text-[17px] font-semibold text-white mb-1.5">Your List Is Empty</h2>
+            <p className="text-[13px] text-white/60 mb-6">
+              Save movies and series while browsing to build your personal queue.
+            </p>
+            <button
+              type="button"
+              onClick={() => setActiveTab('genres')}
+              className="liquid-glass-prominent px-6 py-2.5 rounded-full text-[13px] cursor-pointer"
+            >
+              Browse Catalog
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-x-4 gap-y-7">
+            {filteredWatchlist.map((item) => (
+              <div key={item.id} className="relative group/saved">
+                <MediaCard movie={item} fluid />
+                <button
+                  type="button"
+                  onClick={() => removeFromWatchlist(item.id)}
+                  aria-label="Remove from list"
+                  title="Remove from list"
+                  className="liquid-glass absolute top-2.5 left-2.5 z-30 w-9 h-9 rounded-full text-white/85 hover:text-red-400 opacity-0 group-hover/saved:opacity-100 transition-opacity flex items-center justify-center cursor-pointer"
                 >
-                  {/* Dynamic control rows adjusted with precise Golden Ratio parameters */}
-                  <div className="flex items-center gap-[10px]">
-                    <motion.button 
-                      onClick={() => setMediaFilter('all')} 
-                      className="h-9 px-[21px] rounded-full text-[12px] font-medium transition-all cursor-pointer flex items-center justify-center text-white" 
-                      style={{ 
-                        ...crystalGlassStyle,
-                        backgroundColor: mediaFilter === 'all' ? 'rgba(239, 68, 68, 0.85)' : 'rgba(255, 255, 255, 0.05)', 
-                        borderColor: mediaFilter === 'all' ? 'rgba(239, 68, 68, 0.4)' : 'rgba(255, 255, 255, 0)',
-                        color: mediaFilter === 'all' ? '#ffffff' : 'rgba(255, 255, 255, 0.5)'
-                      }}
-                      whileHover={{ scale: 1.03 }}
-                      whileTap={{ scale: 0.97 }}
-                    >
-                      All
-                    </motion.button>
-                    
-                    <motion.button 
-                      onClick={() => setMediaFilter('movies')} 
-                      className="h-9 px-[21px] rounded-full text-[12px] font-medium flex items-center gap-1.5 transition-all cursor-pointer text-white" 
-                      style={{ 
-                        ...crystalGlassStyle,
-                        backgroundColor: mediaFilter === 'movies' ? 'rgba(239, 68, 68, 0.85)' : 'rgba(255, 255, 255, 0.04)', 
-                        borderColor: mediaFilter === 'movies' ? 'rgba(239, 68, 68, 0.4)' : 'rgba(255, 255, 255, 0)',
-                        color: mediaFilter === 'movies' ? '#ffffff' : 'rgba(255, 255, 255, 0.5)'
-                      }}
-                      whileHover={{ scale: 1.03 }}
-                      whileTap={{ scale: 0.97 }}
-                    >
-                      <Film size={12} />
-                      <span>Movies</span>
-                    </motion.button>
-
-                    <motion.button 
-                      onClick={() => setMediaFilter('series')} 
-                      className="h-9 px-[21px] rounded-full text-[12px] font-medium flex items-center gap-1.5 transition-all cursor-pointer text-white" 
-                      style={{ 
-                        ...crystalGlassStyle,
-                        backgroundColor: mediaFilter === 'series' ? 'rgba(239, 68, 68, 0.85)' : 'rgba(255, 255, 255, 0.04)', 
-                        borderColor: mediaFilter === 'series' ? 'rgba(239, 68, 68, 0.4)' : 'rgba(255, 255, 255, 0)',
-                        color: mediaFilter === 'series' ? '#ffffff' : 'rgba(255, 255, 255, 0.5)'
-                      }}
-                      whileHover={{ scale: 1.03 }}
-                      whileTap={{ scale: 0.97 }}
-                    >
-                      <Tv size={12} />
-                      <span>Series</span>
-                    </motion.button>
-
-                    <motion.button 
-                      onClick={() => setSortOrder(prev => prev === 'newest' ? 'oldest' : 'newest')} 
-                      className="h-9 px-[21px] rounded-full text-[12px] font-medium flex items-center gap-1.5 text-white/50 transition-all cursor-pointer"
-                      style={{ 
-                        ...crystalGlassStyle,
-                        backgroundColor: 'rgba(255, 255, 255, 0.04)', 
-                        borderColor: 'rgba(255, 255, 255, 0.13)',
-                        color: 'rgba(255, 255, 255, 0.5)'
-                      }}
-                      whileHover={{ scale: 1.03, color: '#ffffff' }}
-                      whileTap={{ scale: 0.97 }}
-                    >
-                      <ArrowUpDown size={12} />
-                      <span className="capitalize">{sortOrder}</span>
-                    </motion.button>
-                  </div>
-                </motion.div>
-
-                {/* Media Cards Canvas Layout Grid */}
-                <motion.div layout className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-x-4 gap-y-6">
-                  <AnimatePresence mode="popLayout">
-                    {(sortOrder === 'newest' ? filteredWatchlist : [...filteredWatchlist].reverse()).map((movie, index) => (
-                      <motion.div 
-                        key={movie.id} 
-                        layout 
-                        initial={{ opacity: 0 }} 
-                        animate={{ opacity: 1 }} 
-                        exit={{ opacity: 0 }}
-                        className="relative rounded-xl overflow-hidden"
-                      >
-                        <MediaCard movie={movie} index={index} size="md" />
-                      </motion.div>
-                    ))}
-                  </AnimatePresence>
-                </motion.div>
-              </>
-            )}
-          </motion.div>
-        </AnimatePresence>
-
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

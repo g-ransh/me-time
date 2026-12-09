@@ -1,30 +1,33 @@
 import React from 'react';
-import { motion, HTMLMotionProps } from 'framer-motion';
-import { GLASS_TOKENS } from '../../config/styles.config';
 
-interface GlassButtonProps extends HTMLMotionProps<'button'> {
+interface GlassButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+  variant?: 'pill' | 'icon';
+  prominent?: boolean;
   children: React.ReactNode;
-  variant?: 'text' | 'icon';
 }
 
-export const GlassButton: React.FC<GlassButtonProps> = ({ 
-  children, 
-  variant = 'text', 
-  className = '', 
-  style, 
-  ...props 
+export const GlassButton: React.FC<GlassButtonProps> = ({
+  variant = 'pill',
+  prominent = false,
+  className = '',
+  children,
+  ...props
 }) => {
-  // Apply condensed structural padding natively based on variant type
-  const variablePadding = variant === 'text' ? 'p-[6px_14px]' : 'p-[8px] w-[34px] h-[34px]';
+  const materialClass = prominent ? 'liquid-glass-prominent' : 'liquid-glass';
+  const shapeClass =
+    variant === 'icon'
+      ? 'w-11 h-11 rounded-full inline-flex items-center justify-center shrink-0'
+      : 'h-11 px-5 rounded-full inline-flex items-center justify-center gap-2 text-[14px] font-medium';
 
   return (
-    <motion.button
-      className={`${GLASS_TOKENS.buttonClasses} ${variablePadding} ${className}`}
-      style={{ ...GLASS_TOKENS.glassBase, ...style }}
-      {...GLASS_TOKENS.interactions}
+    <button
+      type="button"
+      className={`${materialClass} ${shapeClass} cursor-pointer select-none disabled:opacity-40 disabled:pointer-events-none ${className}`}
       {...props}
     >
       {children}
-    </motion.button>
+    </button>
   );
 };
+
+export default GlassButton;

@@ -1,8 +1,13 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowLeft, X, Radio } from 'lucide-react';
+import { ArrowLeft, Server, ChevronDown, ListVideo, Check, X, Clock } from 'lucide-react';
 import { useStore } from '../store/useStore';
-import { getTVDetails, getTVSeasonDetails } from '../lib/tmdb';
+import {
+  getTitle,
+  getBackdropUrl,
+  getTVDetails,
+  getTVSeasonDetails,
+  TVEpisodeItem,
+} from '../lib/tmdb';
 
 interface PlayerSourceOption {
   id: string;
@@ -42,22 +47,26 @@ const MEDIA_PROVIDERS = [
 ];
 
 const VideoPlayer: React.FC = () => {
-  const { isPlayerOpen, setIsPlayerOpen, playerMedia, setPlayerMedia, addToContinueWatching } = useStore();
+  const {
+    isPlayerOpen,
+    setIsPlayerOpen,
+    playerMedia,
+    setPlayerMedia,
+    addToContinueWatching,
+  } = useStore();
 
   const [providerIndex, setProviderIndex] = useState(0);
   const [showSourceMenu, setShowSourceMenu] = useState(false);
   const [iframeKey, setIframeKey] = useState(0);
-  const [loadStatus, setLoadStatus] = useState<'loading' | 'loaded' | 'failed'>('loading');
-  const [, setIsPlaying] = useState(true);
+  const [loadStatus, setLoadStatus] = useState<'loading' | 'loaded'>('loading');
 
   const [isPanelOpen, setIsPanelOpen] = useState(false);
   const [panelSeason, setPanelSeason] = useState(playerMedia?.season ?? 1);
   const [totalSeasons, setTotalSeasons] = useState(1);
-  const [episodes, setEpisodes] = useState<any[]>([]);
+  const [episodes, setEpisodes] = useState<TVEpisodeItem[]>([]);
   const [panelLoading, setPanelLoading] = useState(false);
-  const [, setPanelError] = useState(false);
 
-  const episodeCache = useRef<{ [seasonNum: number]: any[] }>({});
+  const episodeCache = useRef<Record<number, TVEpisodeItem[]>>({});
   const sourceMenuRef = useRef<HTMLDivElement>(null);
   const autoFallbackRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -65,18 +74,19 @@ const VideoPlayer: React.FC = () => {
   const episode = playerMedia?.episode ?? 1;
   const type = playerMedia?.type ?? 'movie';
   const isSports = type === 'sports';
+  const isTV = type === 'tv';
 
   const sourceOptions: PlayerSourceOption[] = useMemo(() => {
     if (!playerMedia) return [];
     if (playerMedia.type === 'sports' && playerMedia.sportEvent) {
-      return playerMedia.sportEvent.sources.map((src) => ({
-        id: src.id,
+      return (playerMedia.sportEvent.sources || []).map((src, idx) => ({
+        id: src.id || `sport-src-${idx}`,
         name: src.name,
-        label: src.quality,
+        label: src.quality || 'HD',
         url: src.embedUrl,
       }));
     }
-    const mediaType = playerMedia.type === 'tv' ? 'tv' : 'movie';
+    const mediaType: 'movie' | 'tv' = playerMedia.type === 'tv' ? 'tv' : 'movie';
     return MEDIA_PROVIDERS.map((p) => ({
       id: p.id,
       name: p.name,
@@ -89,70 +99,56 @@ const VideoPlayer: React.FC = () => {
   const currentSource = sourceOptions[safeProviderIndex];
   const currentUrl = currentSource?.url || '';
 
-  const crystalGlassStyle = {
-    backgroundColor: 'rgba(10, 10, 14, 0.1)',
-    backgroundImage: 'linear-gradient(135deg, rgba(255,255,255,0.07) 0%, rgba(255,255,255,0.01) 100%)',
-    backdropFilter: 'blur(5px) saturate(170%) brightness(115%)',
-    WebkitBackdropFilter: 'blur(5px) saturate(170%) brightness(115%)',
-    border: 'none',
-    boxShadow: 'inset 0 1px 0 0 rgba(255, 255, 255, 0.15)',
-  };
-
-  const containerPanelStyle = {
-    backgroundColor: 'rgba(10, 10, 14, 0.2)',
-    backgroundImage: 'linear-gradient(135deg, rgba(255,255,255,0.03) 0%, rgba(255,255,255,0.005) 100%)',
-    backdropFilter: 'blur(5px) saturate(180%) brightness(100%)',
-    WebkitBackdropFilter: 'blur(5px) saturate(180%) brightness(100%)',
-    border: 'none',
-    boxShadow: 'inset 0 1px 1px 0 rgba(255, 255, 255, 0.15)',
-  };
-
+  // Persist playback progress & full artwork metadata immediately
   useEffect(() => {
     if (!isPlayerOpen || !playerMedia || playerMedia.type === 'sports') return;
+    const mediaAsset: any = playerMedia.movie || playerMedia;
 
-    const mediaAsset = playerMedia as any;
-    const historyItem = {
+    addToContinueWatching({
       id: playerMedia.id,
       type: playerMedia.type,
-      season: playerMedia.type === 'tv' ? season : undefined,
-      episode: playerMedia.type === 'tv' ? episode : undefined,
-      title: mediaAsset.title || mediaAsset.name || 'Unknown Title',
-      poster_path: mediaAsset.poster_path || null,
-      backdrop_path: mediaAsset.backdrop_path || null,
+      season: isTV ? season : undefined,
+      episode: isTV ? episode : undefined,
       movie: {
         ...mediaAsset,
         id: playerMedia.id,
-        title: mediaAsset.title || mediaAsset.name || 'Unknown Title',
-        name: mediaAsset.name || mediaAsset.title || 'Unknown Title',
+        title: mediaAsset.title || mediaAsset.name || 'Untitled',
+        name: mediaAsset.name || mediaAsset.title || 'Untitled',
         poster_path: mediaAsset.poster_path || null,
         backdrop_path: mediaAsset.backdrop_path || null,
+        release_date: mediaAsset.release_date || '',
+        first_air_date: mediaAsset.first_air_date || '',
         media_type: playerMedia.type,
       },
-      watchedAt: Date.now(),
-    };
+    });
+  }, [
+    isPlayerOpen,
+    playerMedia?.id,
+    playerMedia?.type,
+    isTV,
+    season,
+    episode,
+    addToContinueWatching,
+  ]);
 
-    const currentHistory = JSON.parse(localStorage.getItem('orb_continue_watching') || '[]');
-    const filteredHistory = currentHistory.filter((item: any) => item.id !== playerMedia.id);
-
-    localStorage.setItem('orb_continue_watching', JSON.stringify([historyItem, ...filteredHistory]));
-  }, [playerMedia?.id, season, episode, isPlayerOpen, playerMedia?.type]);
-
+  // Reset provider & episode cache on title change
   useEffect(() => {
     setProviderIndex(playerMedia?.initialSourceIndex ?? 0);
     setIframeKey((k) => k + 1);
     setLoadStatus('loading');
-    setIsPlaying(true);
+    setShowSourceMenu(false);
+    setIsPanelOpen(false);
 
     episodeCache.current = {};
     setEpisodes([]);
     setTotalSeasons(1);
     setPanelSeason(playerMedia?.season ?? 1);
-    setPanelError(false);
     setPanelLoading(false);
-  }, [playerMedia?.id, playerMedia?.sportEvent?.id]);
+  }, [playerMedia?.id, playerMedia?.type, playerMedia?.sportEvent?.id, playerMedia?.initialSourceIndex]);
 
+  // Auto-rotate to backup server if primary stream stalls
   useEffect(() => {
-    if (loadStatus !== 'loading' || sourceOptions.length <= 1) {
+    if (!isPlayerOpen || loadStatus !== 'loading' || sourceOptions.length <= 1) {
       if (autoFallbackRef.current) clearTimeout(autoFallbackRef.current);
       return;
     }
@@ -165,8 +161,9 @@ const VideoPlayer: React.FC = () => {
     return () => {
       if (autoFallbackRef.current) clearTimeout(autoFallbackRef.current);
     };
-  }, [loadStatus, safeProviderIndex, sourceOptions.length]);
+  }, [isPlayerOpen, loadStatus, safeProviderIndex, sourceOptions.length]);
 
+  // Lock page scroll while player is open
   useEffect(() => {
     document.body.style.overflow = isPlayerOpen ? 'hidden' : '';
     return () => {
@@ -174,14 +171,7 @@ const VideoPlayer: React.FC = () => {
     };
   }, [isPlayerOpen]);
 
-  useEffect(() => {
-    const handleMessage = () => {
-      setIsPlaying((p) => !p);
-    };
-    window.addEventListener('blur', handleMessage);
-    return () => window.removeEventListener('blur', handleMessage);
-  }, []);
-
+  // Close server popover on outside click
   useEffect(() => {
     const handler = (e: MouseEvent) => {
       if (sourceMenuRef.current && !sourceMenuRef.current.contains(e.target as Node)) {
@@ -192,363 +182,327 @@ const VideoPlayer: React.FC = () => {
     return () => document.removeEventListener('mousedown', handler);
   }, []);
 
+  // Keyboard Escape handler
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (!isPlayerOpen) return;
       if (e.key === 'Escape') {
         if (isPanelOpen) setIsPanelOpen(false);
         else if (showSourceMenu) setShowSourceMenu(false);
-        else setIsPlayerOpen(false);
-      }
-      if (e.key === ' ') {
-        e.preventDefault();
-        setIsPlaying((p) => !p);
+        else handleClose();
       }
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
   }, [isPlayerOpen, isPanelOpen, showSourceMenu]);
 
+  // Load TV seasons and episode list
   useEffect(() => {
-    if (!isPlayerOpen || type !== 'tv' || !playerMedia?.id) return;
+    if (!isPlayerOpen || !isTV || !playerMedia?.id) return;
 
     const fetchSeasonData = async () => {
       if (episodeCache.current[panelSeason]) {
         setEpisodes(episodeCache.current[panelSeason]);
         setPanelLoading(false);
-        setPanelError(false);
         return;
       }
       setPanelLoading(true);
-      setPanelError(false);
       try {
         const seriesData = await getTVDetails(playerMedia.id);
         if (seriesData?.number_of_seasons) {
-          setTotalSeasons(seriesData.number_of_seasons);
+          setTotalSeasons(Math.max(1, seriesData.number_of_seasons));
         }
         const data = await getTVSeasonDetails(playerMedia.id, panelSeason);
         const fetchedEpisodes = data?.episodes || [];
         episodeCache.current[panelSeason] = fetchedEpisodes;
         setEpisodes(fetchedEpisodes);
       } catch {
-        setPanelError(true);
+        setEpisodes([]);
       } finally {
         setPanelLoading(false);
       }
     };
-    fetchSeasonData();
-  }, [playerMedia?.id, panelSeason, isPlayerOpen, type]);
 
-  if (!playerMedia) return null;
+    fetchSeasonData();
+  }, [playerMedia?.id, panelSeason, isPlayerOpen, isTV]);
+
+  if (!isPlayerOpen || !playerMedia) return null;
 
   const headerTitle = isSports
     ? playerMedia.sportEvent?.title || 'Live Sports Broadcast'
-    : type === 'tv'
-      ? `Season ${season} · Episode ${episode}`
-      : 'Feature Presentation';
+    : playerMedia.movie
+      ? getTitle(playerMedia.movie)
+      : 'Now Playing';
+
+  const handleClose = () => {
+    setIsPlayerOpen(false);
+    setPlayerMedia(null);
+  };
 
   return (
-    <AnimatePresence>
-      {isPlayerOpen && (
-        <motion.div
-          className="fixed inset-0 z-[999] bg-[#020204] flex flex-col overflow-hidden select-none"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-        >
-          {/* ── TOP BAR CONTROL ROW ── */}
-          <div
-            className="absolute top-0 left-0 right-0 z-40 flex items-center justify-between gap-[26px] px-6 pt-6 pb-[42px] pointer-events-none"
-            style={{ background: 'linear-gradient(to bottom, rgba(4,4,6,0.96) 0%, rgba(4,4,6,0.38) 61.8%, transparent 100%)' }}
+    <div className="fixed inset-0 z-[1000] bg-[#07090d] text-white flex flex-col overflow-hidden select-none">
+      {/* Floating Top Liquid Glass Controls Overlay */}
+      <div
+        className="absolute top-0 inset-x-0 z-40 flex items-center justify-between gap-4 px-4 sm:px-8 pt-5 pb-12 pointer-events-none"
+        style={{
+          background:
+            'linear-gradient(to bottom, rgba(7,9,13,0.88) 0%, rgba(7,9,13,0.42) 60%, transparent 100%)',
+        }}
+      >
+        {/* Left: Circular Back Button + Title */}
+        <div className="flex items-center gap-3.5 min-w-0 flex-1 pointer-events-auto">
+          <button
+            type="button"
+            onClick={handleClose}
+            aria-label="Back"
+            className="liquid-glass w-11 h-11 rounded-full inline-flex items-center justify-center cursor-pointer shrink-0"
           >
-            <div className="flex items-center gap-[16px] min-w-0 flex-1 pointer-events-auto">
-              <motion.button
-                onClick={() => setIsPlayerOpen(false)}
-                className="w-[42px] h-[42px] rounded-full flex items-center justify-center text-white/70 hover:text-white transition-all cursor-pointer shrink-0"
-                style={crystalGlassStyle}
-                whileHover={{ scale: 1.03 }}
-                whileTap={{ scale: 0.97 }}
-              >
-                <ArrowLeft size={16} />
-              </motion.button>
-              <div className="min-w-0 text-left flex items-center gap-3">
-                {isSports && (
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-red-600/25 border border-red-500/40 text-red-400 text-[11px] font-bold uppercase shrink-0">
-                    <Radio size={12} className="animate-pulse" />
-                    LIVE
-                  </span>
-                )}
-                <p className="text-white/90 font-medium text-sm md:text-base tracking-tight truncate">
-                  {headerTitle}
+            <ArrowLeft size={17} />
+          </button>
+
+          <div className="min-w-0 flex items-center gap-2.5">
+            {isSports && (
+              <span className="px-2.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-bold tracking-wider uppercase shrink-0">
+                LIVE
+              </span>
+            )}
+            <div className="min-w-0">
+              <h1 className="font-display text-[15px] sm:text-[17px] font-semibold text-white truncate">
+                {headerTitle}
+              </h1>
+              {isTV && (
+                <p className="text-[12px] text-white/65 tabular-nums">
+                  Season {season} · Episode {episode}
                 </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-[10px] z-50 pointer-events-auto" ref={sourceMenuRef}>
-              {type === 'tv' && (
-                <motion.button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setPanelSeason(season);
-                    setIsPanelOpen(true);
-                  }}
-                  className="px-[21px] py-[13px] rounded-full text-xs font-medium text-white flex items-center transition-all cursor-pointer group"
-                  style={crystalGlassStyle}
-                  whileHover={{ scale: 1.03 }}
-                  whileTap={{ scale: 0.97 }}
-                >
-                  <span className="text-white/90 group-hover:text-white transition-colors">{`S${season} · E${episode}`}</span>
-                </motion.button>
               )}
+            </div>
+          </div>
+        </div>
 
-              {currentSource && (
-                <div className="relative">
-                  <motion.button
-                    onClick={() => setShowSourceMenu((s) => !s)}
-                    className="flex items-center gap-2 px-[21px] py-[13px] rounded-full text-xs font-medium text-white/80 hover:text-white transition-all cursor-pointer"
-                    style={crystalGlassStyle}
-                    whileHover={{ scale: 1.03 }}
-                    whileTap={{ scale: 0.97 }}
-                  >
-                    <span>{currentSource.name}</span>
-                  </motion.button>
+        {/* Right: TV Episode Pill + Borderless Liquid Glass Server Menu */}
+        <div className="flex items-center gap-2.5 z-50 pointer-events-auto" ref={sourceMenuRef}>
+          {isTV && (
+            <button
+              type="button"
+              onClick={() => {
+                setPanelSeason(season);
+                setIsPanelOpen(true);
+              }}
+              aria-label="Episodes"
+              className="liquid-glass h-11 px-4 rounded-full text-[13px] font-medium inline-flex items-center gap-2 cursor-pointer tabular-nums"
+            >
+              <ListVideo size={15} />
+              <span>{`S${season} · E${episode}`}</span>
+            </button>
+          )}
 
-                  <AnimatePresence>
-                    {showSourceMenu && (
-                      <motion.div
-                        initial={{ opacity: 0, scale: 0.95, y: -5 }}
-                        animate={{ opacity: 1, scale: 1, y: 0 }}
-                        exit={{ opacity: 0, scale: 0.95, y: -5 }}
-                        className="absolute right-0 top-full mt-[10px] w-60 rounded-2xl overflow-hidden p-1.5 border shadow-2xl max-h-80 overflow-y-auto"
-                        style={{
-                          backgroundColor: 'rgba(12, 12, 16, 0.85)',
-                          backgroundImage: 'linear-gradient(135deg, rgba(255,255,255,0.03) 0%, rgba(255,255,255,0.05) 100%)',
-                          backdropFilter: 'blur(45px) saturate(180%) brightness(110%)',
-                          WebkitBackdropFilter: 'blur(45px) saturate(180%) brightness(110%)',
-                          borderColor: 'rgba(255, 255, 255, 0.1)',
-                          boxShadow: '0 35px 80px -20px rgba(0, 0, 0, 0.95), inset 0 1px 1px 0 rgba(255, 255, 255, 0.15)',
+          {currentSource && (
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setShowSourceMenu((s) => !s)}
+                aria-label="Select stream server"
+                className="liquid-glass h-11 px-4 rounded-full text-[13px] font-medium inline-flex items-center gap-2 cursor-pointer"
+              >
+                <Server size={14} className="text-sky-400" />
+                <span className="max-w-[140px] sm:max-w-[200px] truncate">
+                  {currentSource.name}
+                </span>
+                <span className="text-[10px] uppercase text-white/60 font-semibold">
+                  {currentSource.label}
+                </span>
+                <ChevronDown size={14} className="text-white/70" />
+              </button>
+
+              {showSourceMenu && (
+                <div className="liquid-glass-surface absolute right-0 top-full mt-2.5 w-64 rounded-[24px] p-1.5 z-50 max-h-80 overflow-y-auto scrollbar-hide">
+                  {sourceOptions.map((src, idx) => {
+                    const isSelected = idx === safeProviderIndex;
+                    return (
+                      <button
+                        key={src.id}
+                        type="button"
+                        onClick={() => {
+                          setProviderIndex(idx);
+                          setShowSourceMenu(false);
+                          setLoadStatus('loading');
+                          setIframeKey((k) => k + 1);
                         }}
+                        className={`w-full flex items-center justify-between gap-2 px-4 py-2.5 rounded-full text-[13px] transition-all cursor-pointer ${
+                          isSelected
+                            ? 'liquid-glass-prominent font-semibold'
+                            : 'text-white/85 hover:text-white hover:bg-white/10 font-medium'
+                        }`}
                       >
-                        {sourceOptions.map((p, i) => (
-                          <button
-                            key={p.id}
-                            onClick={() => {
-                              setProviderIndex(i);
-                              setShowSourceMenu(false);
-                              setLoadStatus('loading');
-                              setIframeKey((k) => k + 1);
-                            }}
-                            className={`w-full flex items-center justify-between gap-2 px-3 py-2 text-left rounded-xl text-xs font-medium transition-all cursor-pointer ${
-                              i === safeProviderIndex
-                                ? 'bg-white/15 text-white'
-                                : 'text-white/50 hover:text-white hover:bg-white/5'
-                            }`}
-                          >
-                            <span className="truncate">{p.name}</span>
-                            <span className="text-[10px] opacity-50 font-semibold uppercase shrink-0">{p.label}</span>
-                          </button>
-                        ))}
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
+                        <span className="truncate">{src.name}</span>
+                        <span className="inline-flex items-center gap-1.5 text-[10px] uppercase font-semibold opacity-75 shrink-0">
+                          <span>{src.label}</span>
+                          {isSelected && <Check size={13} />}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </div>
+          )}
+        </div>
+      </div>
+
+      {/* Main Unsandboxed Iframe Canvas */}
+      <div className="relative flex-1 w-full h-full bg-black z-10">
+        {loadStatus === 'loading' && (
+          <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-[#07090d] text-center px-4">
+            <p className="font-display text-[17px] font-semibold text-white mb-1">
+              {headerTitle}
+            </p>
+            <p className="text-[13px] text-white/55">
+              Connecting to {currentSource?.name || 'stream server'}…
+            </p>
           </div>
+        )}
 
-          {/* ── UNSANDBOXED HIGH PERFORMANCE IFRAME EMBED PORT ── */}
-          <div className="flex-1 w-full h-full relative bg-black z-10">
-            <AnimatePresence>
-              {loadStatus === 'loading' && (
-                <motion.div
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-[#050508]"
-                >
-                  <div className="text-center mb-6 px-4">
-                    <p className="text-white/90 font-medium text-base md:text-lg tracking-tight mb-1">
-                      {headerTitle}
-                    </p>
-                    <p className="text-white/40 text-xs tracking-wide">
-                      Connecting to {currentSource?.name || 'stream node'}...
-                    </p>
-                  </div>
-                  <div className="w-32 h-[2px] bg-white/5 rounded-full overflow-hidden">
-                    <motion.div
-                      className="h-full w-1/2"
-                      style={{ background: 'linear-gradient(90deg, transparent, #ef4444, transparent)' }}
-                      animate={{ x: ['-100%', '300%'] }}
-                      transition={{ duration: 1.2, repeat: Infinity, ease: 'easeInOut' }}
-                    />
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-
-            {currentUrl && (
-              <iframe
-                key={iframeKey}
-                src={currentUrl}
-                className="w-full h-full border-0 absolute inset-0"
-                allowFullScreen
-                allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
-                referrerPolicy="strict-origin-when-cross-origin"
-                loading="eager"
-                title={headerTitle}
-                onLoad={() => {
-                  setLoadStatus('loaded');
-
-                  if (playerMedia && playerMedia.type !== 'sports') {
-                    const mediaAsset = playerMedia as any;
-                    try {
-                      addToContinueWatching({
-                        id: playerMedia.id,
-                        type: playerMedia.type,
-                        season: type === 'tv' ? season : undefined,
-                        episode: type === 'tv' ? episode : undefined,
-                        movie: {
-                          ...mediaAsset,
-                          id: playerMedia.id,
-                          title: mediaAsset.title || mediaAsset.name || 'Unknown Title',
-                          name: mediaAsset.name || mediaAsset.title || 'Unknown Title',
-                          poster_path: mediaAsset.poster_path || null,
-                          backdrop_path: mediaAsset.backdrop_path || null,
-                          media_type: playerMedia.type,
-                        },
-                      });
-                    } catch {
-                      // Local cache fallback already persisted
-                    }
-                  }
-                }}
-              />
-            )}
+        {currentUrl ? (
+          <iframe
+            key={iframeKey}
+            src={currentUrl}
+            className="w-full h-full border-0 absolute inset-0"
+            allowFullScreen
+            allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
+            referrerPolicy="strict-origin-when-cross-origin"
+            loading="eager"
+            title={headerTitle}
+            onLoad={() => setLoadStatus('loaded')}
+          />
+        ) : (
+          <div className="w-full h-full flex items-center justify-center text-sm text-white/55">
+            No stream source available for this title.
           </div>
+        )}
+      </div>
 
-          {/* ── EPISODE SELECTOR SLIDING DRAWER PANEL (TV ONLY) ── */}
-          <AnimatePresence>
-            {isPanelOpen && type === 'tv' && (
-              <>
-                <motion.div
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  onClick={() => setIsPanelOpen(false)}
-                  className="absolute inset-0 z-[100] bg-black/60 backdrop-blur-xl cursor-pointer"
-                />
-                <motion.div
-                  initial={{ scale: 0.97, opacity: 0, y: 20 }}
-                  animate={{ scale: 1, opacity: 1, y: 0 }}
-                  exit={{ scale: 0.97, opacity: 0, y: 20 }}
-                  className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[92vw] max-w-4xl h-[76vh] z-[101] rounded-3xl p-6 md:p-8 flex flex-col overflow-hidden text-left"
-                  style={containerPanelStyle}
-                >
-                  <div className="flex items-center justify-between mb-5 shrink-0">
-                    <div>
-                      <h3 className="text-[16px] font-medium text-white/30">Navigation Index</h3>
-                      <p className="text-base font-medium text-white tracking-tight">Select Season & Track</p>
-                    </div>
-                    <motion.button
-                      onClick={() => setIsPanelOpen(false)}
-                      className="w-8 h-8 rounded-full flex items-center justify-center text-white/60 hover:text-white cursor-pointer transition-all"
-                      style={crystalGlassStyle}
-                      whileHover={{ scale: 1.05 }}
-                      whileTap={{ scale: 0.95 }}
-                    >
-                      <X size={14} />
-                    </motion.button>
-                  </div>
+      {/* Borderless Liquid Glass TV Season & Episode Drawer */}
+      {isPanelOpen && isTV && (
+        <>
+          <div
+            onClick={() => setIsPanelOpen(false)}
+            className="absolute inset-0 z-[100] bg-black/65 backdrop-blur-xl cursor-pointer"
+          />
 
-                  <div className="flex items-center gap-[10px] overflow-x-auto pb-4 border-b border-white/5 scrollbar-none shrink-0">
-                    {Array.from({ length: totalSeasons }).map((_, idx) => {
-                      const sNum = idx + 1;
-                      const isTargetActive = panelSeason === sNum;
-                      return (
-                        <motion.button
-                          key={sNum}
-                          onClick={() => setPanelSeason(sNum)}
-                          className="px-[21px] py-[13px] rounded-full text-xs font-medium transition-all whitespace-nowrap cursor-pointer text-white flex items-center justify-center"
-                          style={{
-                            ...crystalGlassStyle,
-                            backgroundColor: isTargetActive ? 'rgba(239, 68, 68, 0.5)' : 'rgba(255, 255, 255, 0.03)',
-                            borderColor: isTargetActive ? 'rgba(239, 68, 68, 0.4)' : 'rgba(255, 255, 255, 0.1)',
-                            boxShadow: isTargetActive ? 'inset 0 1px 0 0 rgba(255, 255, 255, 0.2)' : '0 0px 0 rgba(0, 0, 0, 0.2)',
-                          }}
-                          whileHover={{ scale: 0.96 }}
-                          whileTap={{ scale: 1.04 }}
+          <div className="liquid-glass-surface absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[92vw] max-w-3xl h-[78vh] z-[101] rounded-[28px] p-6 md:p-8 flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between mb-5 shrink-0">
+              <div>
+                <p className="text-[12px] text-white/55">Episodes</p>
+                <h2 className="font-display text-[20px] font-semibold text-white">
+                  Select Season &amp; Episode
+                </h2>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setIsPanelOpen(false)}
+                aria-label="Close episode drawer"
+                className="liquid-glass w-10 h-10 rounded-full flex items-center justify-center cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {/* Season Capsule Pills */}
+            <div className="flex items-center gap-2 overflow-x-auto pb-4 border-b border-white/[0.08] scrollbar-hide shrink-0">
+              {Array.from({ length: totalSeasons }).map((_, idx) => {
+                const sNum = idx + 1;
+                const active = panelSeason === sNum;
+                return (
+                  <button
+                    key={sNum}
+                    type="button"
+                    onClick={() => setPanelSeason(sNum)}
+                    className={`px-4 py-1.5 rounded-full text-[12px] whitespace-nowrap cursor-pointer tabular-nums transition-all ${
+                      active
+                        ? 'liquid-glass-prominent font-semibold'
+                        : 'liquid-glass text-white/80 hover:text-white font-medium'
+                    }`}
+                  >
+                    Season {sNum}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Episodes List */}
+            <div className="flex-1 overflow-y-auto mt-4 space-y-2.5 scrollbar-hide pr-1">
+              {panelLoading
+                ? Array.from({ length: 5 }).map((_, idx) => (
+                    <div key={idx} className="w-full h-20 rounded-[20px] bg-white/[0.05]" />
+                  ))
+                : episodes.map((ep) => {
+                    const isCurrent = season === panelSeason && episode === ep.episode_number;
+                    const still = getBackdropUrl(
+                      ep.still_path || playerMedia.movie?.backdrop_path || null,
+                      'w300'
+                    );
+                    return (
+                      <button
+                        key={ep.id}
+                        type="button"
+                        onClick={() => {
+                          setPlayerMedia({
+                            ...playerMedia,
+                            season: panelSeason,
+                            episode: ep.episode_number,
+                          });
+                          setIsPanelOpen(false);
+                          setLoadStatus('loading');
+                          setIframeKey((k) => k + 1);
+                        }}
+                        className={`w-full flex items-center gap-4 p-3 rounded-[20px] text-left transition-all cursor-pointer active:scale-[0.99] ${
+                          isCurrent
+                            ? 'bg-white/18 shadow-[inset_0_1px_0_rgba(255,255,255,0.28)]'
+                            : 'bg-white/[0.05] hover:bg-white/[0.11]'
+                        }`}
+                      >
+                        <span
+                          className={`text-[13px] font-semibold w-5 text-center tabular-nums ${
+                            isCurrent ? 'text-white' : 'text-white/45'
+                          }`}
                         >
-                          Season {sNum}
-                        </motion.button>
-                      );
-                    })}
-                  </div>
+                          {ep.episode_number}
+                        </span>
 
-                  <div className="flex-1 overflow-y-auto mt-4 space-y-2.5 custom-scrollbar pr-1">
-                    {panelLoading
-                      ? Array.from({ length: 4 }).map((_, idx) => (
-                          <div key={idx} className="w-full h-20 rounded-xl bg-white/[0.02] border border-white/5 animate-pulse flex items-center p-3 gap-4">
-                            <div className="w-24 h-full bg-white/5 rounded-lg" />
-                            <div className="flex-1 space-y-2">
-                              <div className="w-1/3 h-3 bg-white/5 rounded" />
-                              <div className="w-1/2 h-2 bg-white/5 rounded" />
-                            </div>
-                          </div>
-                        ))
-                      : episodes.map((ep) => {
-                          const isCurrent = season === panelSeason && episode === ep.episode_number;
-                          return (
-                            <motion.div
-                              key={ep.id}
-                              onClick={() => {
-                                if (!playerMedia) return;
-                                setPlayerMedia({ ...playerMedia, season: panelSeason, episode: ep.episode_number });
-                                setIsPanelOpen(false);
-                                setIframeKey((k) => k + 1);
-                              }}
-                              className="flex items-center gap-4 p-3 rounded-xl border transition-all cursor-pointer select-none group"
-                              style={{
-                                backgroundColor: isCurrent ? 'rgba(239, 68, 68, 0.08)' : 'rgba(255, 255, 255, 0.02)',
-                                borderColor: 'rgba(255, 255, 255, 0)',
-                                backdropFilter: 'blur(10px) saturate(180%) brightness(100%)',
-                                WebkitBackdropFilter: 'blur(10px) saturate(180%) brightness(100%)',
-                              }}
-                              whileHover={{ x: 4, backgroundColor: isCurrent ? 'rgba(239, 68, 68, 0.15)' : 'rgba(255, 255, 255, 0.04)' }}
-                            >
-                              <span className={`text-xs font-medium w-4 text-center ${isCurrent ? 'text-red-300' : 'text-white/20'}`}>
-                                {ep.episode_number}
+                        <div className="w-28 aspect-video rounded-[12px] overflow-hidden bg-black/40 shrink-0">
+                          {still && (
+                            <img
+                              src={still}
+                              alt={ep.name}
+                              loading="lazy"
+                              className="w-full h-full object-cover"
+                            />
+                          )}
+                        </div>
+
+                        <div className="flex-1 min-w-0">
+                          <h3 className="text-[14px] font-semibold text-white truncate">
+                            {ep.name}
+                          </h3>
+                          <div className="flex items-center gap-2 mt-1 text-[11px] text-white/55 tabular-nums">
+                            {ep.air_date && <span>{ep.air_date}</span>}
+                            {ep.runtime && (
+                              <span className="inline-flex items-center gap-1">
+                                <Clock size={10} />
+                                {ep.runtime}m
                               </span>
-                              <div className="w-24 aspect-video rounded-lg overflow-hidden border border-white/5 bg-white/5 shrink-0">
-                                {ep.still_path ? (
-                                  <img
-                                    src={`https://image.tmdb.org/t/p/w300${ep.still_path}`}
-                                    alt=""
-                                    className="w-full h-full object-cover opacity-60 transition-opacity group-hover:opacity-80"
-                                  />
-                                ) : (
-                                  <div className="w-full h-full bg-neutral-900" />
-                                )}
-                              </div>
-                              <div className="flex-1 min-w-0 text-left">
-                                <h4 className={`text-xs md:text-sm font-medium truncate ${isCurrent ? 'text-red-300' : 'text-white/90 group-hover:text-white'}`}>
-                                  {ep.name}
-                                </h4>
-                                <div className="flex items-center gap-2 mt-0.5 text-[10px] font-medium text-white/30">
-                                  {ep.air_date && <span>{ep.air_date}</span>}
-                                  {ep.runtime && <span>• {ep.runtime}m</span>}
-                                </div>
-                              </div>
-                            </motion.div>
-                          );
-                        })}
-                  </div>
-                </motion.div>
-              </>
-            )}
-          </AnimatePresence>
-        </motion.div>
+                            )}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+            </div>
+          </div>
+        </>
       )}
-    </AnimatePresence>
+    </div>
   );
 };
 
