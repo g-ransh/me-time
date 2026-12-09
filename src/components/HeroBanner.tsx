@@ -1,31 +1,23 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { Play, Info, Plus, Check, ChevronLeft, ChevronRight } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Play, Info, Plus, Check } from 'lucide-react';
 import { Movie } from '../types';
 import {
   getBackdropUrl,
-  getTitle,
-  getReleaseYear,
   getMediaLogo,
-  getMovieDetails,
-  getTVDetails,
+  getTitle,
   formatMediaRatings,
 } from '../lib/tmdb';
 import { useStore } from '../store/useStore';
-import BrandBadges from './BrandBadges';
 
 interface HeroBannerProps {
   movies: Movie[];
+  mediaTypeOverride?: 'movie' | 'tv';
 }
 
-const LOGO_BASE = 'https://image.tmdb.org/t/p/w500';
-
-const HeroBanner: React.FC<HeroBannerProps> = ({ movies }) => {
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [logoPath, setLogoPath] = useState<string | null>(null);
-  const [extraMeta, setExtraMeta] = useState<{
-    runtimeText: string;
-    genres: string[];
-  }>({ runtimeText: '', genres: [] });
+const HeroBanner: React.FC<HeroBannerProps> = ({ movies, mediaTypeOverride }) => {
+  const featured = movies.slice(0, 6);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [logos, setLogos] = useState<Record<number, string | null>>({});
 
   const {
     setPlayerMedia,
@@ -35,248 +27,189 @@ const HeroBanner: React.FC<HeroBannerProps> = ({ movies }) => {
     addToWatchlist,
     removeFromWatchlist,
     isInWatchlist,
+    addToast,
   } = useStore();
 
-  const slides = useMemo(
-    () => movies.filter((m) => Boolean(m.backdrop_path)).slice(0, 6),
-    [movies]
-  );
-
-  const safeIndex = slides.length > 0 ? currentIndex % slides.length : 0;
-  const active = slides[safeIndex];
-
-  const isTV =
-    active?.media_type === 'tv' ||
-    Boolean(active && ('first_air_date' in active || 'name' in active));
+  const current = featured[activeIndex] || featured[0];
+  const resolvedType: 'movie' | 'tv' =
+    mediaTypeOverride || (current?.media_type === 'tv' ? 'tv' : 'movie');
 
   useEffect(() => {
-    if (!active) return;
-    const backdrop = getBackdropUrl(active.backdrop_path, 'w780');
-    if (backdrop) {
-      window.dispatchEvent(new CustomEvent('metime:ambient', { detail: backdrop }));
+    if (featured.length <= 1) return;
+    const interval = setInterval(() => {
+      setActiveIndex((prev) => (prev + 1) % featured.length);
+    }, 8000);
+    return () => clearInterval(interval);
+  }, [featured.length]);
+
+  useEffect(() => {
+    if (!current) return;
+    const bg = getBackdropUrl(current.backdrop_path, 'original');
+    if (bg) {
+      window.dispatchEvent(new CustomEvent('metime:ambient', { detail: bg }));
     }
 
+    if (logos[current.id] !== undefined) return;
     let cancelled = false;
-    setLogoPath(null);
-    setExtraMeta({ runtimeText: '', genres: [] });
-
-    const mediaKind: 'movie' | 'tv' = isTV ? 'tv' : 'movie';
-
-    getMediaLogo(mediaKind, active.id).then((path) => {
-      if (!cancelled) setLogoPath(path);
-    });
-
-    (mediaKind === 'tv' ? getTVDetails(active.id) : getMovieDetails(active.id))
-      .then((detail) => {
-        if (cancelled) return;
-        const runtimeText = detail.runtime
-          ? `${Math.floor(detail.runtime / 60)}h ${detail.runtime % 60}m`
-          : detail.number_of_seasons
-            ? `${detail.number_of_seasons} Season${detail.number_of_seasons > 1 ? 's' : ''}`
-            : '';
-        const genres = (detail.genres || []).slice(0, 3).map((g) => g.name);
-        setExtraMeta({ runtimeText, genres });
+    getMediaLogo(resolvedType, current.id)
+      .then((logoPath) => {
+        if (!cancelled) {
+          setLogos((prev) => ({
+            ...prev,
+            [current.id]: logoPath ? getBackdropUrl(logoPath, 'w500') : null,
+          }));
+        }
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!cancelled) {
+          setLogos((prev) => ({ ...prev, [current.id]: null }));
+        }
+      });
 
     return () => {
       cancelled = true;
     };
-  }, [active?.id, isTV]);
+  }, [current, resolvedType, logos]);
 
-  useEffect(() => {
-    if (slides.length <= 1) return;
-    const timer = window.setInterval(() => {
-      setCurrentIndex((prev) => (prev + 1) % slides.length);
-    }, 8500);
-    return () => window.clearInterval(timer);
-  }, [slides.length]);
-
-  if (!active) {
-    return <div className="w-full min-h-[72vh]" />;
+  if (!current) {
+    return <section className="min-h-[82vh] w-full bg-transparent" />;
   }
 
-  const title = getTitle(active);
-  const year = getReleaseYear(active);
-  const ratings = formatMediaRatings(active.vote_average, active.id);
-  const saved = isInWatchlist(active.id);
+  const backdrop = getBackdropUrl(current.backdrop_path, 'original');
+  const title = getTitle(current);
+  const logoUrl = logos[current.id];
+  const year = (current.release_date || current.first_air_date || '').slice(0, 4);
+  const ratings = formatMediaRatings(current.vote_average, current.id);
+  const inList = isInWatchlist(current.id);
 
-  const goPrev = () => setCurrentIndex((prev) => (prev - 1 + slides.length) % slides.length);
-  const goNext = () => setCurrentIndex((prev) => (prev + 1) % slides.length);
+  const handlePlay = () => {
+    setPlayerMedia({
+      id: current.id,
+      type: resolvedType,
+      season: resolvedType === 'tv' ? 1 : undefined,
+      episode: resolvedType === 'tv' ? 1 : undefined,
+      movie: { ...current, media_type: resolvedType },
+    });
+    setIsPlayerOpen(true);
+  };
+
+  const handleInfo = () => {
+    setSelectedMedia({ ...current, media_type: resolvedType });
+    setIsModalOpen(true);
+  };
+
+  const handleToggleList = () => {
+    if (inList) {
+      removeFromWatchlist(current.id);
+      addToast('Removed from My List', 'info');
+    } else {
+      addToWatchlist({ ...current, media_type: resolvedType });
+      addToast('Added to My List', 'success');
+    }
+  };
 
   return (
-    <section className="relative w-full min-h-[82vh] md:min-h-[86vh] flex items-end overflow-hidden select-none">
-      {/* Full-Bleed 16:9 Backdrop */}
-      <img
-        key={active.id}
-        src={getBackdropUrl(active.backdrop_path, 'w1280')}
-        alt={title}
-        className="absolute inset-0 w-full h-full object-cover object-center transition-opacity duration-700"
-      />
-
-      {/* Left & Top Reading Scrims */}
-      <div
-        className="absolute inset-0 pointer-events-none"
-        style={{
-          background:
-            'linear-gradient(to right, rgba(7,9,13,0.92) 0%, rgba(7,9,13,0.52) 44%, transparent 80%)',
-        }}
-      />
-      <div
-        className="absolute inset-0 pointer-events-none"
-        style={{
-          background: 'linear-gradient(to bottom, rgba(7,9,13,0.65) 0%, transparent 25%)',
-        }}
-      />
-
-      {/* Smooth Multi-Stop Blurred Transition into Homepage Content */}
-      <div
-        className="absolute inset-x-0 bottom-0 h-56 pointer-events-none"
-        style={{
-          background:
-            'linear-gradient(to top, rgba(7,9,13,0.96) 0%, rgba(7,9,13,0.72) 38%, rgba(7,9,13,0.22) 72%, transparent 100%)',
-        }}
-      />
-
-      {/* Circular Side Carousel Controls matching screenshot */}
-      {slides.length > 1 && (
-        <>
-          <button
-            type="button"
-            onClick={goPrev}
-            aria-label="Previous slide"
-            className="liquid-glass hidden lg:inline-flex w-10 h-10 rounded-full items-center justify-center absolute left-4 top-1/2 -translate-y-1/2 z-30 cursor-pointer"
-          >
-            <ChevronLeft size={18} />
-          </button>
-
-          <button
-            type="button"
-            onClick={goNext}
-            aria-label="Next slide"
-            className="liquid-glass hidden lg:inline-flex w-10 h-10 rounded-full items-center justify-center absolute right-4 top-1/2 -translate-y-1/2 z-30 cursor-pointer"
-          >
-            <ChevronRight size={18} />
-          </button>
-        </>
+    <section className="relative min-h-[82vh] w-full flex items-end overflow-hidden">
+      {backdrop && (
+        <img
+          key={backdrop}
+          src={backdrop}
+          alt={title}
+          className="absolute inset-0 w-full h-full object-cover object-center transition-opacity duration-700"
+        />
       )}
 
-      {/* Hero Content Container */}
-      <div className="relative z-20 w-full max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-14 pb-12 pt-32">
-        <div className="max-w-2xl">
-          {/* Official Title Logo */}
-          <div className="mb-4">
-            {logoPath ? (
-              <img
-                src={`${LOGO_BASE}${logoPath}`}
-                alt={title}
-                className="max-h-[82px] sm:max-h-[112px] w-auto object-contain drop-shadow-[0_6px_24px_rgba(0,0,0,0.85)]"
-              />
-            ) : (
-              <h1 className="font-display text-3xl sm:text-5xl font-extrabold text-white leading-[1.08]">
-                {title}
-              </h1>
-            )}
-          </div>
+      {/* Balanced 3-Way Vignette: Top Navbar Scrim + Left Text Scrim + Cosine Bottom Dissolve */}
+      <div className="absolute inset-0 hero-top-scrim pointer-events-none" />
+      <div className="absolute inset-0 hero-left-scrim pointer-events-none" />
+      <div className="absolute inset-0 hero-bottom-dissolve pointer-events-none" />
 
-          {/* Real TMDB / IMDb / Rotten Tomatoes Logos + Inline Metadata */}
-          <div className="flex items-center gap-3 flex-wrap mb-3.5 tabular-nums">
-            <BrandBadges ratings={ratings} />
+      {/* Centered Symmetric Container */}
+      <div className="relative z-10 w-full max-w-[1440px] mx-auto px-6 sm:px-10 lg:px-14 pb-20 pt-32 flex flex-col justify-end">
+        <div className="max-w-xl">
+          {logoUrl ? (
+            <img
+              src={logoUrl}
+              alt={title}
+              className="max-h-24 sm:max-h-28 w-auto object-contain mb-5 drop-shadow-[0_6px_24px_rgba(0,0,0,0.75)]"
+            />
+          ) : (
+            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight text-white mb-4 leading-[1.06]">
+              {title}
+            </h1>
+          )}
 
-            {year && (
+          {/* Clean Inline Metadata & Compact Rectangular Badges (Not Bloated Pills) */}
+          <div className="flex items-center flex-wrap gap-2.5 text-[13px] font-medium text-white/85 mb-4 tabular-nums">
+            <span className="px-2 py-0.5 rounded-[6px] bg-white/15 backdrop-blur-md text-[11px] font-semibold uppercase tracking-wider text-white">
+              {resolvedType === 'tv' ? 'Series' : 'Movie'}
+            </span>
+            {year && <span>{year}</span>}
+            {ratings?.tmdb && (
               <>
-                <span className="text-white/35">•</span>
-                <span className="text-[13px] text-white/90 font-medium">{year}</span>
+                <span className="text-white/35">·</span>
+                <span className="text-sky-300 font-semibold">TMDB {ratings.tmdb}</span>
               </>
             )}
-
-            {extraMeta.runtimeText && (
+            {ratings?.imdb && (
               <>
-                <span className="text-white/35">•</span>
-                <span className="text-[13px] text-white/90 font-medium">
-                  {extraMeta.runtimeText}
-                </span>
-              </>
-            )}
-
-            {extraMeta.genres.length > 0 && (
-              <>
-                <span className="text-white/35">•</span>
-                <span className="text-[13px] text-white/75">{extraMeta.genres.join(', ')}</span>
+                <span className="text-white/35">·</span>
+                <span className="text-[#f5c518] font-semibold">IMDb {ratings.imdb}</span>
               </>
             )}
           </div>
 
-          {/* 3-Line Synopsis */}
-          <p className="max-w-xl text-[14px] sm:text-[15px] text-white/85 leading-relaxed line-clamp-3 mb-6">
-            {active.overview || 'Stream instantly in crisp high definition on metime.'}
+          <p className="text-[15px] sm:text-[16px] text-white/80 leading-relaxed line-clamp-3 mb-7">
+            {current.overview}
           </p>
 
-          {/* Borderless Liquid Glass Action Pills */}
-          <div className="flex items-center gap-3 flex-wrap mb-7">
-            <button
-              type="button"
-              onClick={() => {
-                setPlayerMedia({
-                  id: active.id,
-                  type: isTV ? 'tv' : 'movie',
-                  season: 1,
-                  episode: 1,
-                  movie: active,
-                });
-                setIsPlayerOpen(true);
-              }}
-              className="liquid-glass-prominent h-11 px-6 rounded-full text-[14px] inline-flex items-center gap-2 cursor-pointer"
-            >
-              <Play size={15} className="fill-current" />
-              <span>{isTV ? 'Play S1 E1' : 'Play'}</span>
-            </button>
+          {/* Action Controls */}
+          <div className="flex items-center justify-between gap-4 flex-wrap">
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={handlePlay}
+                className="liquid-glass-prominent h-11 px-7 rounded-full text-[14px] font-semibold inline-flex items-center gap-2.5 cursor-pointer"
+              >
+                <Play size={16} className="fill-current" />
+                <span>{resolvedType === 'tv' ? 'Play S1 E1' : 'Play'}</span>
+              </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedMedia({ ...active, media_type: isTV ? 'tv' : 'movie' });
-                setIsModalOpen(true);
-              }}
-              className="liquid-glass h-11 px-5 rounded-full text-[14px] font-medium inline-flex items-center gap-2 cursor-pointer"
-            >
-              <Info size={16} />
-              <span>More info</span>
-            </button>
+              <button
+                type="button"
+                onClick={handleInfo}
+                aria-label="More Info"
+                className="liquid-glass w-11 h-11 rounded-full inline-flex items-center justify-center cursor-pointer"
+              >
+                <Info size={18} />
+              </button>
 
-            <button
-              type="button"
-              onClick={() =>
-                saved
-                  ? removeFromWatchlist(active.id)
-                  : addToWatchlist({ ...active, media_type: isTV ? 'tv' : 'movie' })
-              }
-              aria-label={saved ? 'Remove from list' : 'Add to list'}
-              title={saved ? 'Remove from list' : 'Add to list'}
-              className={`w-11 h-11 rounded-full inline-flex items-center justify-center cursor-pointer ${
-                saved ? 'liquid-glass-prominent' : 'liquid-glass'
-              }`}
-            >
-              {saved ? <Check size={17} /> : <Plus size={17} />}
-            </button>
-          </div>
-
-          {/* Bottom-Left Pill Slide Indicators */}
-          {slides.length > 1 && (
-            <div className="flex items-center gap-2">
-              {slides.map((slide, idx) => (
-                <button
-                  key={slide.id}
-                  type="button"
-                  onClick={() => setCurrentIndex(idx)}
-                  aria-label={`Go to slide ${idx + 1}`}
-                  className={`h-1 rounded-full transition-all cursor-pointer ${
-                    idx === safeIndex ? 'w-7 bg-white' : 'w-3 bg-white/30 hover:bg-white/60'
-                  }`}
-                />
-              ))}
+              <button
+                type="button"
+                onClick={handleToggleList}
+                aria-label={inList ? 'Remove from My List' : 'Add to My List'}
+                className="liquid-glass w-11 h-11 rounded-full inline-flex items-center justify-center cursor-pointer"
+              >
+                {inList ? <Check size={18} /> : <Plus size={18} />}
+              </button>
             </div>
-          )}
+
+            {featured.length > 1 && (
+              <div className="liquid-glass-dock px-3 py-2 rounded-full flex items-center gap-2">
+                {featured.map((item, idx) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-label={`Slide ${idx + 1}`}
+                    onClick={() => setActiveIndex(idx)}
+                    className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                      idx === activeIndex ? 'w-6 bg-white' : 'w-1.5 bg-white/35 hover:bg-white/60'
+                    }`}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </section>

@@ -1,42 +1,30 @@
 import React from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { CheckCircle2, Info, XCircle, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useStore } from '../store/useStore';
 
 const Toast: React.FC = () => {
   const { toasts, removeToast } = useStore();
 
+  if (toasts.length === 0) return null;
+
   return (
-    <div className="fixed bottom-20 md:bottom-8 right-4 z-[200] flex flex-col gap-2 pointer-events-none">
-      <AnimatePresence>
-        {toasts.map((toast) => (
-          <motion.div
-            key={toast.id}
-            initial={{ opacity: 0, x: 80, scale: 0.95 }}
-            animate={{ opacity: 1, x: 0, scale: 1 }}
-            exit={{ opacity: 0, x: 80, scale: 0.95 }}
-            transition={{ duration: 0.2, ease: [0.4, 0, 0.2, 1] }}
-            className="liquid-glass-dark rounded-2xl px-4 py-3 flex items-center gap-3 pointer-events-auto min-w-[200px] max-w-[300px] shadow-2xl"
+    <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-none px-4 w-full max-w-md">
+      {toasts.map((toast) => (
+        <div
+          key={toast.id}
+          className="pointer-events-auto liquid-glass-dock pl-4 pr-2.5 py-2 rounded-full flex items-center gap-3 text-[13px] font-medium text-white shadow-xl"
+        >
+          <span>{toast.message}</span>
+          <button
+            type="button"
+            onClick={() => removeToast(toast.id)}
+            aria-label="Dismiss"
+            className="w-6 h-6 rounded-full hover:bg-white/15 inline-flex items-center justify-center text-white/65 hover:text-white cursor-pointer"
           >
-            {toast.type === 'success' && (
-              <CheckCircle2 size={15} className="text-green-400 flex-shrink-0" />
-            )}
-            {toast.type === 'error' && (
-              <XCircle size={15} className="text-red-400 flex-shrink-0" />
-            )}
-            {toast.type === 'info' && (
-              <Info size={15} className="text-blue-400 flex-shrink-0" />
-            )}
-            <p className="text-white/85 text-sm flex-1 leading-snug">{toast.message}</p>
-            <button
-              onClick={() => removeToast(toast.id)}
-              className="text-white/25 hover:text-white/70 transition-colors flex-shrink-0"
-            >
-              <X size={13} />
-            </button>
-          </motion.div>
-        ))}
-      </AnimatePresence>
+            <X size={13} />
+          </button>
+        </div>
+      ))}
     </div>
   );
 };

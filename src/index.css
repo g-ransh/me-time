@@ -1,21 +1,31 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
 @import "tailwindcss";
 
 :root {
   --bg-canvas: #07090d;
-  --glass-fill: rgba(255, 255, 255, 0.10);
-  --glass-fill-hover: rgba(255, 255, 255, 0.17);
-  --glass-dock: rgba(24, 26, 32, 0.52);
-  --glass-active: rgba(255, 255, 255, 0.24);
-  --glass-rim-top: rgba(255, 255, 255, 0.24);
-  --glass-rim-bottom: rgba(255, 255, 255, 0.06);
+  --glass-fill: rgba(255, 255, 255, 0.075);
+  --glass-fill-hover: rgba(255, 255, 255, 0.14);
+  --glass-dock: rgba(18, 21, 28, 0.56);
+  --glass-surface: rgba(18, 21, 28, 0.72);
+  --glass-rim-top: rgba(255, 255, 255, 0.40);
+  --glass-rim-bottom: rgba(255, 255, 255, 0.10);
+  --accent-tmdb: #38bdf8;
+  --accent-imdb: #f5c518;
+  --accent-rt: #ef4444;
   --text-primary: #ffffff;
-  --text-body: #e4e4e7;
-  --text-meta: #a1a1aa;
+  --text-body: rgba(255, 255, 255, 0.78);
+  --text-meta: rgba(255, 255, 255, 0.56);
+  --text-muted: rgba(255, 255, 255, 0.38);
+  --radius-window: 28px;
+  --radius-card: 20px;
+  --radius-inner: 14px;
+  --ease-apple: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @layer base {
-  * {
+  *,
+  *::before,
+  *::after {
     box-sizing: border-box;
   }
 
@@ -24,17 +34,23 @@
     background-color: var(--bg-canvas);
     color: var(--text-primary);
     color-scheme: dark;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   body {
     margin: 0;
     padding: 0;
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", system-ui, sans-serif;
     background-color: var(--bg-canvas);
     color: var(--text-primary);
     overflow-x: hidden;
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
+    line-height: 1.5;
+  }
+
+  ::selection {
+    background: rgba(255, 255, 255, 0.24);
+    color: #ffffff;
   }
 
   ::-webkit-scrollbar {
@@ -59,30 +75,30 @@
 @layer utilities {
   .font-display {
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", sans-serif;
-    letter-spacing: -0.022em;
+    letter-spacing: -0.025em;
   }
 
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
 
-  /* ── Borderless Real Apple Liquid Glass Pill / Circular Control ── */
+  /* ── Borderless Specular Liquid Glass Pill & Icon Control ── */
   .liquid-glass {
     background: linear-gradient(
       180deg,
-      rgba(255, 255, 255, 0.15) 0%,
-      rgba(255, 255, 255, 0.07) 100%
+      rgba(255, 255, 255, 0.12) 0%,
+      rgba(255, 255, 255, 0.06) 100%
     );
-    backdrop-filter: saturate(195%) blur(24px);
-    -webkit-backdrop-filter: saturate(195%) blur(24px);
+    backdrop-filter: saturate(210%) blur(28px);
+    -webkit-backdrop-filter: saturate(210%) blur(28px);
     border: none;
     box-shadow:
-      inset 0 1px 0 var(--glass-rim-top),
-      inset 0 -1px 0 var(--glass-rim-bottom),
+      inset 0 1px 0.5px var(--glass-rim-top),
+      inset 0 -1px 0.5px var(--glass-rim-bottom),
       0 8px 24px rgba(0, 0, 0, 0.28);
-    color: #ffffff;
+    color: var(--text-primary);
     transition:
-      transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+      transform 0.18s var(--ease-apple),
       background 0.2s ease,
       box-shadow 0.2s ease;
   }
@@ -90,12 +106,12 @@
   .liquid-glass:hover:not(:disabled) {
     background: linear-gradient(
       180deg,
-      rgba(255, 255, 255, 0.23) 0%,
-      rgba(255, 255, 255, 0.12) 100%
+      rgba(255, 255, 255, 0.19) 0%,
+      rgba(255, 255, 255, 0.10) 100%
     );
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.34),
-      inset 0 -1px 0 rgba(255, 255, 255, 0.1),
+      inset 0 1px 0.5px rgba(255, 255, 255, 0.50),
+      inset 0 -1px 0.5px rgba(255, 255, 255, 0.14),
       0 10px 28px rgba(0, 0, 0, 0.34);
   }
 
@@ -103,82 +119,87 @@
     transform: scale(0.95);
   }
 
-  /* ── Borderless Liquid Glass Dock (Navbar Capsule) ── */
-  .liquid-glass-dock {
-    background: linear-gradient(
-      180deg,
-      rgba(255, 255, 255, 0.13) 0%,
-      rgba(255, 255, 255, 0.06) 100%
-    );
-    backdrop-filter: saturate(200%) blur(28px);
-    -webkit-backdrop-filter: saturate(200%) blur(28px);
-    border: none;
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.22),
-      inset 0 -1px 0 rgba(255, 255, 255, 0.06),
-      0 12px 32px rgba(0, 0, 0, 0.32);
+  .liquid-glass:focus-visible {
+    outline: 2px solid rgba(255, 255, 255, 0.65);
+    outline-offset: 2px;
   }
 
-  /* ── Borderless Prominent White / Frosted CTA Pill ── */
+  /* ── Prominent Frosted White CTA Capsule ── */
   .liquid-glass-prominent {
     background: linear-gradient(
       180deg,
       rgba(255, 255, 255, 0.98) 0%,
-      rgba(240, 242, 245, 0.92) 100%
+      rgba(240, 242, 246, 0.92) 100%
     );
-    backdrop-filter: saturate(200%) blur(24px);
-    -webkit-backdrop-filter: saturate(200%) blur(24px);
+    backdrop-filter: saturate(220%) blur(28px);
+    -webkit-backdrop-filter: saturate(220%) blur(28px);
     border: none;
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 1),
-      0 10px 28px rgba(0, 0, 0, 0.32);
-    color: #09090b;
+      inset 0 1px 0.5px rgba(255, 255, 255, 1),
+      inset 0 -1px 0.5px rgba(0, 0, 0, 0.08),
+      0 10px 28px rgba(0, 0, 0, 0.34);
+    color: #07090d;
     font-weight: 600;
     transition:
-      transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
-      filter 0.2s ease;
+      transform 0.18s var(--ease-apple),
+      filter 0.2s ease,
+      box-shadow 0.2s ease;
   }
 
   .liquid-glass-prominent:hover:not(:disabled) {
-    filter: brightness(0.95);
+    filter: brightness(0.96);
   }
 
   .liquid-glass-prominent:active:not(:disabled) {
     transform: scale(0.95);
   }
 
-  /* ── Borderless Elevated Glass Sheet / Modal ── */
-  .liquid-glass-surface {
-    background: linear-gradient(
-      180deg,
-      rgba(26, 30, 38, 0.76) 0%,
-      rgba(13, 15, 20, 0.86) 100%
-    );
-    backdrop-filter: saturate(190%) blur(32px);
-    -webkit-backdrop-filter: saturate(190%) blur(32px);
-    border: none;
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.2),
-      0 24px 60px rgba(0, 0, 0, 0.55);
+  .liquid-glass-prominent:focus-visible {
+    outline: 2px solid rgba(255, 255, 255, 0.85);
+    outline-offset: 2px;
   }
 
-  /* ── Borderless Apple Rounded Media Card ── */
-  .apple-concentric-frame {
-    border-radius: 20px;
-    background-color: rgba(255, 255, 255, 0.05);
+  /* ── Floating Dock / Navbar / Player HUD Container ── */
+  .liquid-glass-dock {
+    background: var(--glass-dock);
+    backdrop-filter: saturate(210%) blur(32px);
+    -webkit-backdrop-filter: saturate(210%) blur(32px);
     border: none;
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.12),
-      0 12px 30px rgba(0, 0, 0, 0.4);
+      inset 0 1px 0.5px rgba(255, 255, 255, 0.32),
+      inset 0 -1px 0.5px rgba(255, 255, 255, 0.08),
+      0 14px 36px rgba(0, 0, 0, 0.42);
+  }
+
+  /* ── Elevated Modal, Drawer, Command Palette & Card Sheet ── */
+  .liquid-glass-surface {
+    background: var(--glass-surface);
+    backdrop-filter: saturate(200%) blur(32px);
+    -webkit-backdrop-filter: saturate(200%) blur(32px);
+    border: none;
+    box-shadow:
+      inset 0 1px 0.5px rgba(255, 255, 255, 0.24),
+      inset 0 -1px 0.5px rgba(255, 255, 255, 0.06),
+      0 22px 52px rgba(0, 0, 0, 0.52);
+  }
+
+  /* ── Concentric Poster & Broadcast Card Frame ── */
+  .apple-concentric-frame {
+    border-radius: var(--radius-card);
+    background-color: rgba(255, 255, 255, 0.04);
+    border: none;
+    box-shadow:
+      inset 0 1px 0.5px rgba(255, 255, 255, 0.16),
+      0 10px 30px rgba(0, 0, 0, 0.42);
     transition:
-      transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+      transform 0.22s var(--ease-apple),
       box-shadow 0.22s ease;
   }
 
   .apple-concentric-frame:hover {
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.22),
-      0 16px 36px rgba(0, 0, 0, 0.5);
+      inset 0 1px 0.5px rgba(255, 255, 255, 0.28),
+      0 16px 38px rgba(0, 0, 0, 0.52);
   }
 
   .scrollbar-hide {
@@ -188,5 +209,21 @@
 
   .scrollbar-hide::-webkit-scrollbar {
     display: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .liquid-glass,
+  .liquid-glass-dock,
+  .liquid-glass-surface {
+    background: #161922;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .liquid-glass-prominent {
+    background: #ffffff;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
   }
 }

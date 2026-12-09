@@ -1,184 +1,202 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { Genre, Movie } from '../types';
-import { getMovieGenres, getTVGenres, discoverMedia, getBackdropUrl } from '../lib/tmdb';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Movie, Genre } from '../types';
+import { discoverByGenre, getMovieGenres, getTVGenres } from '../lib/tmdb';
 import MediaCard, { MediaCardSkeleton } from './MediaCard';
 
-type ScopeType = 'all' | 'movie' | 'tv';
-type SortOption = 'popularity.desc' | 'vote_average.desc' | 'primary_release_date.desc';
+type FormatFilter = 'all' | 'movie' | 'tv';
+type RatingFilter = 0 | 7 | 8;
+type SortOption = 'Most Popular' | 'Top Rated' | 'Newest Releases';
 
-const SORT_LABELS: { id: SortOption; label: string }[] = [
-  { id: 'popularity.desc', label: 'Popularity' },
-  { id: 'vote_average.desc', label: 'Top Rated' },
-  { id: 'primary_release_date.desc', label: 'Newest' },
+const SORT_OPTIONS: SortOption[] = ['Most Popular', 'Top Rated', 'Newest Releases'];
+const RATING_OPTIONS: { label: string; value: RatingFilter }[] = [
+  { label: 'All Ratings', value: 0 },
+  { label: '7+ Rating', value: 7 },
+  { label: '8+ Rating', value: 8 },
 ];
 
 const GenresPage: React.FC = () => {
-  const [scope, setScope] = useState<ScopeType>('all');
   const [genres, setGenres] = useState<Genre[]>([]);
-  const [selectedGenreId, setSelectedGenreId] = useState<number | null>(null);
-  const [sortBy, setSortBy] = useState<SortOption>('popularity.desc');
-  const [items, setItems] = useState<Movie[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [selectedGenre, setSelectedGenre] = useState<Genre | null>(null);
+  const [rawItems, setRawItems] = useState<Movie[]>([]);
+  const [loading, setLoading] = useState<boolean>(false);
+
+  const [formatFilter, setFormatFilter] = useState<FormatFilter>('all');
+  const [minRating, setMinRating] = useState<RatingFilter>(0);
+  const [selectedSort, setSelectedSort] = useState<SortOption>('Most Popular');
 
   useEffect(() => {
     let active = true;
     Promise.all([getMovieGenres(), getTVGenres()])
-      .then(([mRes, tvRes]) => {
+      .then(([movieGenres, tvGenres]) => {
         if (!active) return;
-        const map = new Map<number, Genre>();
-        [...(mRes.genres || []), ...(tvRes.genres || [])].forEach((g) => {
-          if (!map.has(g.id)) map.set(g.id, g);
+        const merged = [...movieGenres.genres];
+        tvGenres.genres.forEach((g) => {
+          if (!merged.some((m) => m.name === g.name)) merged.push(g);
         });
-        setGenres(Array.from(map.values()));
+        const sliced = merged.slice(0, 16);
+        setGenres(sliced);
+        if (sliced.length > 0) setSelectedGenre(sliced[0]);
       })
       .catch(() => {});
+
     return () => {
       active = false;
     };
   }, []);
 
   useEffect(() => {
+    if (!selectedGenre) return;
     let active = true;
     setLoading(true);
 
-    const commonParams: Record<string, string | number> = {
-      sort_by: sortBy,
-      'vote_count.gte': sortBy === 'vote_average.desc' ? 150 : 20,
-    };
-    if (selectedGenreId) {
-      commonParams.with_genres = selectedGenreId;
-    }
-
-    const fetchCatalog = async () => {
+    const loadCatalog = async () => {
       try {
-        let nextItems: Movie[] = [];
-        if (scope === 'movie') {
-          const res = await discoverMedia('movie', commonParams);
-          if (!active) return;
-          nextItems = (res.results || []).map((m) => ({ ...m, media_type: 'movie' }));
-        } else if (scope === 'tv') {
-          const tvSort =
-            sortBy === 'primary_release_date.desc' ? 'first_air_date.desc' : sortBy;
-          const res = await discoverMedia('tv', { ...commonParams, sort_by: tvSort });
-          if (!active) return;
-          nextItems = (res.results || []).map((s) => ({ ...s, media_type: 'tv' }));
-        } else {
-          const tvSort =
-            sortBy === 'primary_release_date.desc' ? 'first_air_date.desc' : sortBy;
-          const [mRes, tvRes] = await Promise.all([
-            discoverMedia('movie', commonParams),
-            discoverMedia('tv', { ...commonParams, sort_by: tvSort }),
+        if (formatFilter === 'all') {
+          const [movieData, tvData] = await Promise.all([
+            discoverByGenre(selectedGenre.id, 'movie'),
+            discoverByGenre(selectedGenre.id, 'tv'),
           ]);
           if (!active) return;
-          const merged: Movie[] = [];
-          const mList = (mRes.results || []).map((m) => ({ ...m, media_type: 'movie' }));
-          const tList = (tvRes.results || []).map((s) => ({ ...s, media_type: 'tv' }));
-          const maxLen = Math.max(mList.length, tList.length);
-          for (let i = 0; i < maxLen; i += 1) {
-            if (mList[i]) merged.push(mList[i]);
-            if (tList[i]) merged.push(tList[i]);
-          }
-          nextItems = merged.slice(0, 24);
-        }
-
-        setItems(nextItems);
-        const featured = nextItems.find((item) => Boolean(item.backdrop_path));
-        if (featured?.backdrop_path) {
-          window.dispatchEvent(
-            new CustomEvent('metime:ambient', {
-              detail: getBackdropUrl(featured.backdrop_path, 'w780'),
-            })
+          const moviesTagged = (movieData.results || []).map((m: Movie) => ({
+            ...m,
+            media_type: 'movie',
+          }));
+          const tvTagged = (tvData.results || []).map((t: Movie) => ({
+            ...t,
+            media_type: 'tv',
+          }));
+          setRawItems([...moviesTagged, ...tvTagged]);
+        } else {
+          const data = await discoverByGenre(selectedGenre.id, formatFilter);
+          if (!active) return;
+          setRawItems(
+            (data.results || []).map((item: Movie) => ({
+              ...item,
+              media_type: formatFilter,
+            }))
           );
         }
       } catch {
-        if (active) setItems([]);
+        if (active) setRawItems([]);
       } finally {
         if (active) setLoading(false);
       }
     };
 
-    fetchCatalog();
+    void loadCatalog();
     return () => {
       active = false;
     };
-  }, [scope, selectedGenreId, sortBy]);
+  }, [selectedGenre, formatFilter]);
 
-  const visibleGenres = useMemo(() => genres.slice(0, 18), [genres]);
+  const filteredItems = useMemo(() => {
+    const ratingFiltered = rawItems.filter(
+      (item) => (item.vote_average || 0) >= minRating
+    );
+
+    if (selectedSort === 'Top Rated') {
+      return [...ratingFiltered].sort((a, b) => b.vote_average - a.vote_average);
+    }
+    if (selectedSort === 'Newest Releases') {
+      return [...ratingFiltered].sort((a, b) => {
+        const dateA = new Date(a.release_date || a.first_air_date || '1970-01-01').getTime();
+        const dateB = new Date(b.release_date || b.first_air_date || '1970-01-01').getTime();
+        return dateB - dateA;
+      });
+    }
+    return [...ratingFiltered].sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
+  }, [rawItems, minRating, selectedSort]);
 
   return (
-    <div className="min-h-screen text-white pt-28 pb-16">
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-14">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+    <div className="min-h-screen w-full bg-transparent text-white pt-28 pb-20">
+      <div className="max-w-[1440px] mx-auto px-6 sm:px-10 lg:px-14 space-y-8">
+        {/* Header & Primary Filter Bar */}
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <div>
-            <h1 className="font-display text-2xl sm:text-3xl font-bold text-white">Discover</h1>
-            <p className="text-[13px] text-white/60 mt-1">
-              Filter movies and series by genre, popularity, and release date.
+            <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight">
+              Discover
+            </h1>
+            <p className="text-[14px] sm:text-[15px] text-white/70 mt-2">
+              Filter across movies and series by genre, audience rating, and release order.
             </p>
           </div>
 
-          <div className="flex items-center gap-3 flex-wrap">
-            <div className="liquid-glass-dock inline-flex items-center p-1 rounded-full">
+          <div className="flex items-center flex-wrap gap-2.5">
+            {/* Format Filter: All | Movies | Series */}
+            <div className="liquid-glass-dock p-1 rounded-full inline-flex items-center">
               {(
                 [
                   { id: 'all', label: 'All' },
                   { id: 'movie', label: 'Movies' },
                   { id: 'tv', label: 'Series' },
                 ] as const
-              ).map((seg) => (
+              ).map((fmt) => (
                 <button
-                  key={seg.id}
+                  key={fmt.id}
                   type="button"
-                  onClick={() => setScope(seg.id)}
-                  className={`px-4 py-1.5 rounded-full text-[13px] cursor-pointer transition-all ${
-                    scope === seg.id
+                  onClick={() => setFormatFilter(fmt.id)}
+                  className={`h-8 px-4 rounded-full text-[12px] cursor-pointer transition-all ${
+                    formatFilter === fmt.id
                       ? 'liquid-glass-prominent font-semibold'
-                      : 'text-white/75 hover:text-white font-medium'
+                      : 'font-medium text-white/75 hover:text-white'
                   }`}
                 >
-                  {seg.label}
+                  {fmt.label}
                 </button>
               ))}
             </div>
 
-            <select
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as SortOption)}
-              aria-label="Sort catalog"
-              className="liquid-glass h-10 px-4 rounded-full text-[13px] font-medium text-white outline-none cursor-pointer"
-            >
-              {SORT_LABELS.map((opt) => (
-                <option key={opt.id} value={opt.id} className="bg-[#12151c] text-white">
-                  Sort: {opt.label}
-                </option>
+            {/* Minimum Rating Filter: All | 7+ | 8+ */}
+            <div className="liquid-glass-dock p-1 rounded-full inline-flex items-center">
+              {RATING_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setMinRating(opt.value)}
+                  className={`h-8 px-3.5 rounded-full text-[12px] cursor-pointer transition-all tabular-nums ${
+                    minRating === opt.value
+                      ? 'liquid-glass-prominent font-semibold'
+                      : 'font-medium text-white/75 hover:text-white'
+                  }`}
+                >
+                  {opt.label}
+                </button>
               ))}
-            </select>
+            </div>
+
+            {/* Sort Pills */}
+            <div className="flex items-center gap-2 flex-wrap">
+              {SORT_OPTIONS.map((opt) => (
+                <button
+                  key={opt}
+                  type="button"
+                  onClick={() => setSelectedSort(opt)}
+                  className={`h-9 px-4 rounded-full text-[12px] cursor-pointer ${
+                    selectedSort === opt
+                      ? 'liquid-glass-prominent font-semibold'
+                      : 'liquid-glass font-medium text-white/80'
+                  }`}
+                >
+                  {opt}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 overflow-x-auto scrollbar-hide pb-6">
-          <button
-            type="button"
-            onClick={() => setSelectedGenreId(null)}
-            className={`px-4 py-1.5 rounded-full text-[13px] whitespace-nowrap cursor-pointer transition-all ${
-              selectedGenreId === null
-                ? 'liquid-glass-prominent font-semibold'
-                : 'liquid-glass text-white/80 hover:text-white font-medium'
-            }`}
-          >
-            All Genres
-          </button>
-
-          {visibleGenres.map((genre) => {
-            const active = selectedGenreId === genre.id;
+        {/* Genre Capsules */}
+        <div className="flex items-center gap-2 overflow-x-auto scrollbar-hide py-1">
+          {genres.map((genre) => {
+            const active = selectedGenre?.id === genre.id;
             return (
               <button
                 key={genre.id}
                 type="button"
-                onClick={() => setSelectedGenreId(genre.id)}
-                className={`px-4 py-1.5 rounded-full text-[13px] whitespace-nowrap cursor-pointer transition-all ${
+                onClick={() => setSelectedGenre(genre)}
+                className={`h-10 px-5 rounded-full text-[13px] whitespace-nowrap cursor-pointer ${
                   active
                     ? 'liquid-glass-prominent font-semibold'
-                    : 'liquid-glass text-white/80 hover:text-white font-medium'
+                    : 'liquid-glass font-medium text-white/85'
                 }`}
               >
                 {genre.name}
@@ -187,13 +205,41 @@ const GenresPage: React.FC = () => {
           })}
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-x-4 gap-y-7">
-          {loading
-            ? Array.from({ length: 18 }).map((_, i) => <MediaCardSkeleton key={i} fluid />)
-            : items.map((item) => (
-                <MediaCard key={`${item.media_type}-${item.id}`} movie={item} fluid />
-              ))}
-        </div>
+        {/* Filtered Results Grid */}
+        {loading ? (
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-5">
+            {Array.from({ length: 12 }).map((_, i) => (
+              <MediaCardSkeleton key={i} fluid />
+            ))}
+          </div>
+        ) : filteredItems.length === 0 ? (
+          <div className="liquid-glass rounded-[24px] py-16 px-6 text-center max-w-md mx-auto">
+            <h2 className="text-[16px] font-semibold">No matching titles</h2>
+            <p className="text-[13px] text-white/60 mt-1 mb-5">
+              Lower the minimum rating filter or select another genre.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setFormatFilter('all');
+                setMinRating(0);
+              }}
+              className="liquid-glass-prominent h-10 px-6 rounded-full text-[13px] font-semibold cursor-pointer"
+            >
+              Reset Filters
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-5">
+            {filteredItems.map((item) => (
+              <MediaCard
+                key={`${item.media_type || 'movie'}-${item.id}`}
+                movie={item}
+                fluid
+              />
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
