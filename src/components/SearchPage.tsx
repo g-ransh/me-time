@@ -45,7 +45,6 @@ const SearchPage: React.FC = () => {
 
   const hasQuery = debouncedQuery.length >= 2;
 
-  // TMDB Movies & Series Search
   const { data: tmdbData, isLoading: tmdbLoading } = useQuery({
     queryKey: ['search', 'tmdb', debouncedQuery],
     queryFn: () => searchMulti(debouncedQuery, 1),
@@ -53,14 +52,12 @@ const SearchPage: React.FC = () => {
       hasQuery && (scope === 'All' || scope === 'Movies' || scope === 'Series'),
   });
 
-  // AniList Anime Search
   const { data: animeResults = [], isLoading: animeLoading } = useQuery({
     queryKey: ['search', 'anime', debouncedQuery],
     queryFn: () => searchAnime(debouncedQuery),
     enabled: hasQuery && (scope === 'All' || scope === 'Anime'),
   });
 
-  // Live Sports Feed Filter
   const { data: sportsSnapshot, isLoading: sportsLoading } = useQuery({
     queryKey: ['search', 'sports'],
     queryFn: fetchPublicSportsDirect,
@@ -68,7 +65,6 @@ const SearchPage: React.FC = () => {
     staleTime: 60 * 1000,
   });
 
-  // Trending fallback when search input is empty
   const { data: trendingData } = useQuery({
     queryKey: ['search', 'trending-fallback'],
     queryFn: () => getTrending('all', 'week'),
@@ -174,7 +170,7 @@ const SearchPage: React.FC = () => {
         onClick={() => handleOpenTmdb(item)}
         className="group cursor-pointer select-none transition-transform duration-200 active:scale-95"
       >
-        <div className="relative aspect-[2/3] rounded-[18px] overflow-hidden bg-white/[0.04] border border-white/[0.08]">
+        <div className="relative aspect-[2/3] rounded-[18px] overflow-hidden bg-white/[0.04]">
           {item.poster_path && (
             <img
               src={getPosterUrl(item.poster_path, 'w500')}
@@ -215,7 +211,7 @@ const SearchPage: React.FC = () => {
         onClick={() => handlePlayAnime(anime)}
         className="group cursor-pointer select-none transition-transform duration-200 active:scale-95"
       >
-        <div className="relative aspect-[2/3] rounded-[18px] overflow-hidden bg-white/[0.04] border border-white/[0.08]">
+        <div className="relative aspect-[2/3] rounded-[18px] overflow-hidden bg-white/[0.04]">
           {anime.coverImage && (
             <img
               src={anime.coverImage}
@@ -258,15 +254,16 @@ const SearchPage: React.FC = () => {
   return (
     <div className="min-h-screen text-white pt-28 pb-16 px-4 sm:px-8 lg:px-14">
       <div className="max-w-[1440px] mx-auto space-y-10">
-        {/* Centered Apple Liquid Glass Search Input & Scope Pills */}
-        <div className="max-w-2xl mx-auto space-y-4">
-          <div className="liquid-glass-surface h-13 px-5 rounded-full flex items-center gap-3">
-            <Search className="w-5 h-5 text-white/60 shrink-0" />
+        {/* Centered Short Search Input & Partially-White Scope Pills */}
+        <div className="max-w-xl mx-auto space-y-4">
+          <div className="liquid-glass-surface h-12 px-5 rounded-full flex items-center gap-3">
+            <Search className="w-4 h-4 text-white/60 shrink-0" />
             <input
               type="text"
               value={inputValue}
               onChange={(e) => setInputValue(e.target.value)}
-              placeholder="Search movies, series, anime, or live sports..."
+              placeholder="Search"
+              aria-label="Search"
               autoFocus
               className="w-full bg-transparent text-[15px] text-white placeholder:text-white/45 focus:outline-none"
             />
@@ -279,14 +276,13 @@ const SearchPage: React.FC = () => {
                   setSearchQuery('');
                 }}
                 aria-label="Clear search"
-                className="liquid-glass w-7 h-7 rounded-full flex items-center justify-center cursor-pointer shrink-0"
+                className="liquid-glass-pill-dark w-7 h-7 rounded-full flex items-center justify-center cursor-pointer shrink-0"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             )}
           </div>
 
-          {/* Centered Borderless Liquid Glass Scope Pills */}
           <div className="flex justify-center">
             <div className="liquid-glass-dock p-1 rounded-full inline-flex items-center gap-1 overflow-x-auto scrollbar-hide">
               {SEARCH_SCOPES.map((item) => {
@@ -298,7 +294,7 @@ const SearchPage: React.FC = () => {
                     onClick={() => setScope(item)}
                     className={`px-4 py-1.5 rounded-full text-[13px] whitespace-nowrap cursor-pointer transition-all ${
                       active
-                        ? 'liquid-glass-prominent font-semibold text-white'
+                        ? 'liquid-glass-active'
                         : 'text-white/70 hover:text-white font-medium'
                     }`}
                   >
@@ -323,10 +319,7 @@ const SearchPage: React.FC = () => {
         {noResultsFound && (
           <div className="liquid-glass-surface max-w-md mx-auto rounded-[24px] p-8 text-center">
             <p className="text-[15px] font-semibold text-white">
-              No results for "{debouncedQuery}"
-            </p>
-            <p className="text-[13px] text-white/60 mt-1">
-              Try a different title or switch your search filter pill above.
+              No results for &ldquo;{debouncedQuery}&rdquo;
             </p>
           </div>
         )}
@@ -387,11 +380,11 @@ const SearchPage: React.FC = () => {
                   className="liquid-glass-surface rounded-[20px] p-4 cursor-pointer transition-transform duration-200 active:scale-[0.98]"
                 >
                   <div className="flex items-center justify-between gap-2 mb-2">
-                    <span className="liquid-glass px-2.5 py-0.5 rounded-full text-[11px] font-medium">
+                    <span className="liquid-glass-pill-dark px-2.5 py-0.5 rounded-full text-[11px] font-medium">
                       {ev.sport}
                     </span>
                     {ev.isLive && (
-                      <span className="liquid-glass-prominent px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider">
+                      <span className="liquid-glass-active px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider">
                         Live
                       </span>
                     )}

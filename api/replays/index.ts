@@ -50,7 +50,7 @@ interface CacheEntry {
 }
 
 const INDEX_CACHE = new Map<string, CacheEntry>();
-const INDEX_TTL_MS = 10 * 60 * 1000; // 10 minutes
+const INDEX_TTL_MS = 10 * 60 * 1000;
 const ADAPTER_TIMEOUT_MS = 7000;
 
 const BROWSER_HEADERS: Record<string, string> = {
@@ -322,7 +322,6 @@ async function fetchWordPressOrHtmlAdapter(
   sourceSite: string,
   defaultSport: ReplaySport
 ): Promise<SportReplayItem[]> {
-  // Attempt WP REST API first for structured JSON + featured images
   try {
     const wpUrl = `${baseUrl.replace(/\/$/, '')}/wp-json/wp/v2/posts?per_page=25&_embed=wp:featuredmedia`;
     const wpRes = await fetchWithTimeout(wpUrl, {
@@ -367,7 +366,6 @@ async function fetchWordPressOrHtmlAdapter(
     // Fall through to HTML listing parser
   }
 
-  // HTML listing parser for custom PHP/DLE templates or WP sites with /wp-json disabled
   const htmlRes = await fetchWithTimeout(baseUrl);
   if (!htmlRes.ok) return [];
   const html = await htmlRes.text();
@@ -416,7 +414,6 @@ async function fetchRedditReplayAdapter(
     const rawTitle = decodeHtmlEntities(post.title);
     const lower = rawTitle.toLowerCase();
 
-    // Skip requests, discussions, or highlight-only threads
     if (/^\[?request\]?/i.test(rawTitle) || isHighlightOnlyTitle(rawTitle)) continue;
 
     if (subreddit === 'footballhighlights') {
@@ -562,7 +559,6 @@ function deduplicateReplays(items: SportReplayItem[]): SportReplayItem[] {
       continue;
     }
 
-    // Prefer entries with a valid thumbnail or direct dedicated replay site over Reddit self-links
     const existingScore =
       (existing.thumbnailUrl ? 2 : 0) + (existing.detailUrl.includes('reddit.com') ? 0 : 2);
     const candidateScore =

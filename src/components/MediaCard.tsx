@@ -28,9 +28,9 @@ export const MediaCardSkeleton: React.FC<{
 
   return (
     <div className={widthClass}>
-      <div className="aspect-[2/3] w-full rounded-[20px] bg-white/[0.045] animate-pulse" />
-      <div className="h-3.5 w-4/5 rounded-full bg-white/[0.05] mt-2.5 animate-pulse" />
-      <div className="h-3 w-1/2 rounded-full bg-white/[0.04] mt-1.5 animate-pulse" />
+      <div className="aspect-[2/3] w-full rounded-[20px] bg-white/[0.045]" />
+      <div className="h-3.5 w-4/5 rounded-full bg-white/[0.05] mt-2.5" />
+      <div className="h-3 w-1/2 rounded-full bg-white/[0.04] mt-1.5" />
     </div>
   );
 };
@@ -116,7 +116,6 @@ export const MediaCard: React.FC<MediaCardProps> = ({
       }}
       className={`group cursor-pointer select-none focus:outline-none ${widthClass}`}
     >
-      {/* Concentric 2:3 Poster Frame (Zero Clutter Inside Artwork) */}
       <div className="apple-concentric-frame relative aspect-[2/3] w-full overflow-hidden">
         {!imgError && posterSrc ? (
           <img
@@ -134,7 +133,6 @@ export const MediaCard: React.FC<MediaCardProps> = ({
           </div>
         )}
 
-        {/* Always-Visible Quick-Add Chip (for Grid / Search Views) */}
         {showQuickAdd && (
           <button
             type="button"
@@ -148,7 +146,6 @@ export const MediaCard: React.FC<MediaCardProps> = ({
           </button>
         )}
 
-        {/* Hover Scrim with Centered Direct-Play & List Controls */}
         <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-200 flex items-center justify-center">
           <button
             type="button"
@@ -174,7 +171,6 @@ export const MediaCard: React.FC<MediaCardProps> = ({
         </div>
       </div>
 
-      {/* Below-Poster Editorial Typography */}
       <h3 className="text-[14px] font-semibold text-white/95 truncate mt-2.5 px-0.5 group-hover:text-white transition-colors">
         {title}
       </h3>

@@ -55,7 +55,7 @@ class AppErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState>
           <button
             type="button"
             onClick={() => window.location.reload()}
-            className="liquid-glass-prominent px-6 py-2.5 rounded-full text-sm font-semibold cursor-pointer"
+            className="liquid-glass-active px-6 py-2.5 rounded-full text-sm cursor-pointer"
           >
             Reload App
           </button>
@@ -120,22 +120,38 @@ const AppContent: React.FC = () => {
     search: <SearchPage />,
   };
 
+  const isDiscover = activeTab === 'genres';
+
   return (
     <div className="relative min-h-screen bg-[#07090d] text-white selection:bg-white/25 selection:text-white">
-      {/* Subtle Ambient Color Field for Glass Refraction */}
-      {ambientUrl && (
-        <div
-          aria-hidden="true"
-          className="fixed inset-0 z-0 pointer-events-none overflow-hidden"
-        >
+      {/* Ambient Color Field for Glass Refraction */}
+      <div
+        aria-hidden="true"
+        className="fixed inset-0 z-0 pointer-events-none overflow-hidden"
+      >
+        {ambientUrl && (
           <img
             src={ambientUrl}
             alt=""
-            className="w-full h-full object-cover scale-110 opacity-30 saturate-[180%] blur-[72px] transition-all duration-700"
+            className={`w-full h-full object-cover scale-110 blur-[72px] transition-all duration-700 ${
+              isDiscover
+                ? 'opacity-20 saturate-[130%]'
+                : 'opacity-30 saturate-[180%]'
+            }`}
           />
+        )}
+        {isDiscover ? (
+          <div
+            className="absolute inset-0"
+            style={{
+              background:
+                'radial-gradient(ellipse 85% 58% at 50% 8%, rgba(29, 98, 216, 0.32) 0%, rgba(14, 116, 178, 0.16) 40%, rgba(7, 9, 13, 0.92) 78%, #07090d 100%)',
+            }}
+          />
+        ) : (
           <div className="absolute inset-0 bg-[#07090d]/55" />
-        </div>
-      )}
+        )}
+      </div>
 
       <div className="relative z-10 flex flex-col min-h-screen bg-transparent">
         <Navbar />

@@ -336,8 +336,6 @@ export async function searchAnime(searchTerm: string): Promise<AnimeItem[]> {
   return items;
 }
 
-// ── Ani.zip Deterministic Cross-ID Mapper ──
-
 export interface AniZipCrossMapping {
   anilistId: number;
   malId: number | null;
@@ -436,8 +434,6 @@ export async function resolveAnimeTmdbId(
     return null;
   }
 }
-
-// ── Jikan v4 Episode Titles, Filler/Recap Badges & Franchise Relations ──
 
 interface JikanEpisodeRaw {
   mal_id: number;
@@ -541,8 +537,6 @@ export async function fetchJikanAnimeRelations(
   }
 }
 
-// ── Verified 2026 Keyless Anime Embed Chain ──
-
 export function buildAnimeServers(params: {
   anilistId: number;
   malId?: number | null;
@@ -565,7 +559,6 @@ export function buildAnimeServers(params: {
   const ep = Math.max(1, episode);
   const servers: AnimeStreamServer[] = [];
 
-  // 1. VidLink Anime (MAL ID + automatic Dub -> Sub fallback)
   if (malId) {
     const vidlinkParams = new URLSearchParams({
       fallback: 'true',
@@ -581,7 +574,6 @@ export function buildAnimeServers(params: {
     });
   }
 
-  // 2. VidNest Anime (AniList ID directly)
   const vidnestSuffix = startAt && startAt > 5 ? `?progress=${Math.floor(startAt)}` : '';
   servers.push({
     id: 'vidnest-anime',
@@ -589,21 +581,18 @@ export function buildAnimeServers(params: {
     embedUrl: `https://vidnest.fun/anime/${anilistId}/${ep}/${audio}${vidnestSuffix}`,
   });
 
-  // 3. VidNest AnimePahe Mirror (AniList ID)
   servers.push({
     id: 'vidnest-animepahe',
     name: `AnimePahe (${audio.toUpperCase()})`,
     embedUrl: `https://vidnest.fun/animepahe/${anilistId}/${ep}/${audio}`,
   });
 
-  // 4. VidSrc.cc Anime (AniList ID)
   servers.push({
     id: 'vidsrccc-anime',
     name: `VidSrc.cc (${audio.toUpperCase()})`,
     embedUrl: `https://vidsrc.cc/v2/embed/anime/${anilistId}/${ep}/${audio}`,
   });
 
-  // 5. TMDB-Mapped Fallbacks (via Ani.zip cross-ID mapping)
   if (tmdbId) {
     servers.push({
       id: 'vidsrc-tmdb-backup',

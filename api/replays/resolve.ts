@@ -11,7 +11,7 @@ interface ResolveCacheEntry {
 }
 
 const RESOLVE_CACHE = new Map<string, ResolveCacheEntry>();
-const RESOLVE_TTL_MS = 30 * 60 * 1000; // 30 minutes
+const RESOLVE_TTL_MS = 30 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 9000;
 
 const ALLOWED_REPLAY_DOMAINS = [
@@ -96,26 +96,22 @@ function normalizeEmbedUrl(raw: string): string {
   const host = parsed.hostname.toLowerCase();
   const path = parsed.pathname;
 
-  // Normalize OK.ru watch URLs -> embed URLs
   if (host.endsWith('ok.ru')) {
     const watchMatch = path.match(/^\/video\/(\d+)/);
     if (watchMatch) return `https://ok.ru/videoembed/${watchMatch[1]}`;
     if (path.startsWith('/videoembed/')) return parsed.toString();
   }
 
-  // Normalize VOE links -> /e/ embed URLs
   if (host.includes('voe.sx') || host.includes('voe.')) {
     const idMatch = path.match(/^\/(?:e\/)?([a-zA-Z0-9]{8,})/);
     if (idMatch) return `https://${host}/e/${idMatch[1]}`;
   }
 
-  // Normalize Streamtape /v/ -> /e/
   if (host.includes('streamtape.')) {
     const idMatch = path.match(/^\/(?:e|v)\/([a-zA-Z0-9_-]+)/);
     if (idMatch) return `https://${host}/e/${idMatch[1]}`;
   }
 
-  // Normalize Dailymotion watch -> embed
   if (host.includes('dailymotion.com')) {
     const dmMatch = path.match(/^\/video\/([a-zA-Z0-9]+)/);
     if (dmMatch) return `https://www.dailymotion.com/embed/video/${dmMatch[1]}`;
@@ -240,7 +236,6 @@ function detectSegmentLabel(contextSnippet: string): string {
     [/\bfull\s*match\b/i, 'Full Match'],
   ];
 
-  // Inspect only the tail of the preceding HTML context closest to the embed
   const tail = cleanText.slice(-260);
   for (const [regex, label] of patterns) {
     if (regex.test(tail)) return label;
@@ -261,7 +256,7 @@ function decodeBase64Blocks(html: string): string {
         expanded.push(decoded);
       }
     } catch {
-      // Ignore invalid base64 strings
+      // Ignore invalid base64
     }
     match = b64Regex.exec(html);
   }
@@ -299,7 +294,6 @@ function extractCandidatesFromHtml(html: string): RawEmbedCandidate[] {
     });
   };
 
-  // 1. <iframe src/data-src/data-lazy-src>
   const iframeRegex =
     /<iframe\b[^>]*?(?:data-lazy-src|data-src|src)=["']([^"']+)["'][^>]*>/gi;
   let m: RegExpExecArray | null = iframeRegex.exec(searchableHtml);
@@ -308,7 +302,6 @@ function extractCandidatesFromHtml(html: string): RawEmbedCandidate[] {
     m = iframeRegex.exec(searchableHtml);
   }
 
-  // 2. Interactive server tabs / buttons / links with data-url / data-src / data-embed / href
   const attrRegex =
     /<(?:button|a|div|li|option)\b[^>]*?(?:data-url|data-src|data-embed|data-link|data-video|href)=["']([^"']+)["'][^>]*>/gi;
   m = attrRegex.exec(searchableHtml);
@@ -317,7 +310,6 @@ function extractCandidatesFromHtml(html: string): RawEmbedCandidate[] {
     m = attrRegex.exec(searchableHtml);
   }
 
-  // 3. Direct embedded host URLs inside inline scripts or JSON blobs
   const directUrlRegex =
     /https?:\/\/(?:www\.)?(?:ok\.ru\/videoembed\/|vk\.com\/video_ext\.php|vkvideo\.ru\/video_ext\.php|voe\.sx\/e\/|filemoon\.[a-z]+\/e\/|streamtape\.com\/e\/|dood\.[a-z]+\/e\/|lulustream\.[a-z]+\/e\/|vidmoly\.[a-z]+\/embed-|hglink\.[a-z]+\/e\/|streamwish\.[a-z]+\/e\/|mixdrop\.[a-z]+\/e\/|dailymotion\.com\/embed\/video\/)[^\s"'<>\\]+/gi;
   m = directUrlRegex.exec(searchableHtml);
@@ -370,8 +362,6 @@ async function resolveRedditPostHtml(redditUrl: string): Promise<string> {
 
 function buildSegments(candidates: RawEmbedCandidate[]): ReplaySegment[] {
   const hasFullMatchHost = candidates.some((c) => !c.hostInfo.isYouTube);
-
-  // Strict Anti-Highlight Rule: Drop YouTube highlight clips whenever any full-match host exists
   const filtered = hasFullMatchHost
     ? candidates.filter((c) => !c.hostInfo.isYouTube)
     : candidates;

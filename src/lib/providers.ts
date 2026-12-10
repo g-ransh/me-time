@@ -9,7 +9,6 @@ export interface MediaProvider {
     episode: number,
     startAt?: number
   ) => string;
-  // Backwards-compatible aliases
   movieUrl: (tmdbId: number | string, startAt?: number) => string;
   tvUrl: (
     tmdbId: number | string,

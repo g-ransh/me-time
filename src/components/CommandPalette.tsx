@@ -56,7 +56,6 @@ const CommandPalette: React.FC = () => {
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
-  // Global Ctrl+K / Cmd+K / '/' shortcut listener
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
@@ -343,9 +342,9 @@ const CommandPalette: React.FC = () => {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl liquid-glass-surface rounded-[26px] border border-white/15 overflow-hidden shadow-2xl"
+        className="w-full max-w-xl liquid-glass-surface rounded-[26px] overflow-hidden shadow-2xl"
       >
-        {/* Search Input Header */}
+        {/* Minimal Search Input (Short Prompt, No ESC Key) */}
         <div className="flex items-center gap-3 px-5 py-4 border-b border-white/10">
           <Search size={18} className="text-white/60 shrink-0" />
           <input
@@ -357,21 +356,20 @@ const CommandPalette: React.FC = () => {
               setActiveIndex(0);
             }}
             onKeyDown={handleKeyNavigation}
-            placeholder="Search Movies, Series, Anime, Live Matches, Full Replays, Live TV..."
+            placeholder="Search"
+            aria-label="Search"
             className="bg-transparent text-[15px] text-white placeholder:text-white/45 focus:outline-none w-full"
           />
           {query && (
             <button
               type="button"
               onClick={() => setQuery('')}
+              aria-label="Clear search"
               className="text-white/50 hover:text-white cursor-pointer"
             >
               <X size={16} />
             </button>
           )}
-          <kbd className="hidden sm:inline-block px-2 py-0.5 rounded bg-white/10 text-[11px] text-white/60 font-mono">
-            ESC
-          </kbd>
         </div>
 
         {/* Results / Recent Searches */}
@@ -383,7 +381,7 @@ const CommandPalette: React.FC = () => {
                   <div className="flex items-center justify-between text-[11px] text-white/50 uppercase tracking-wider mb-2 px-1">
                     <span className="inline-flex items-center gap-1.5">
                       <Clock size={12} />
-                      Recent Searches
+                      Recent
                     </span>
                     <button
                       type="button"
@@ -399,7 +397,7 @@ const CommandPalette: React.FC = () => {
                         key={item}
                         type="button"
                         onClick={() => setQuery(item)}
-                        className="liquid-glass px-3.5 py-1.5 rounded-full text-[12px] text-white/85 hover:text-white cursor-pointer"
+                        className="liquid-glass-pill-dark px-3.5 py-1.5 rounded-full text-[12px] text-white/85 hover:text-white cursor-pointer"
                       >
                         {item}
                       </button>
@@ -407,14 +405,14 @@ const CommandPalette: React.FC = () => {
                   </div>
                 </div>
               ) : (
-                <p className="text-center text-[13px] text-white/50 py-6">
-                  Type to search across all movies, series, anime, live sports, full replays, and TV channels.
+                <p className="text-center text-[13px] text-white/45 py-5">
+                  Search
                 </p>
               )}
             </div>
           ) : entries.length === 0 ? (
-            <p className="text-center text-[13px] text-white/55 py-10">
-              No results found for &ldquo;{debouncedQuery}&rdquo;.
+            <p className="text-center text-[13px] text-white/55 py-8">
+              No results for &ldquo;{debouncedQuery}&rdquo;
             </p>
           ) : (
             entries.map((entry, idx) => {
@@ -461,7 +459,7 @@ const CommandPalette: React.FC = () => {
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
-                    <span className="liquid-glass px-2.5 py-0.5 rounded-full text-[10px] font-semibold text-white/80">
+                    <span className="liquid-glass-pill-dark px-2.5 py-0.5 rounded-full text-[10px] font-semibold text-white/80">
                       {entry.category}
                     </span>
                     <Play size={13} className="text-white/60" />

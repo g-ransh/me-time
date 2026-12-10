@@ -1,21 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import {
-  Play,
-  Radio,
-  Calendar,
-  Film,
-  Sparkles,
-  Tv,
-  Shield,
-  ShieldOff,
-  Star,
-  Search,
-  RefreshCw,
-  Loader2,
-  Clock,
-  Users,
-} from 'lucide-react';
+import { Play, Star, Search, RefreshCw, Loader2 } from 'lucide-react';
 import {
   fetchPublicSportsDirect,
   fetchSportsReplays,
@@ -25,6 +10,7 @@ import {
 import { fetchLiveTvChannels } from '../lib/liveTv';
 import { LiveTvChannel, SportEvent, SportReplayItem } from '../types';
 import { useStore } from '../store/useStore';
+import HeroBanner, { UnifiedHeroSlide } from './HeroBanner';
 
 type SportsMode = 'live' | 'upcoming' | 'full-replays' | 'highlights' | 'live-tv';
 
@@ -70,6 +56,32 @@ const TV_CATEGORIES = [
   'Music',
 ] as const;
 
+const SPORT_FALLBACK_BACKDROPS: Record<string, string> = {
+  Football:
+    'https://images.unsplash.com/photo-1522778119026-d647f0596c20?auto=format&fit=crop&w=1600&q=80',
+  Basketball:
+    'https://images.unsplash.com/photo-1546519638-68e109498ffc?auto=format&fit=crop&w=1600&q=80',
+  MMA:
+    'https://images.unsplash.com/photo-1549719386-74dfcbf7dbed?auto=format&fit=crop&w=1600&q=80',
+  Wrestling:
+    'https://images.unsplash.com/photo-1517466787929-bc90951d0974?auto=format&fit=crop&w=1600&q=80',
+  Motorsport:
+    'https://images.unsplash.com/photo-1568605117036-5fe5e7bab0b7?auto=format&fit=crop&w=1600&q=80',
+  'American Football':
+    'https://images.unsplash.com/photo-1566577739112-5180d4bf9390?auto=format&fit=crop&w=1600&q=80',
+  Cricket:
+    'https://images.unsplash.com/photo-1531415074968-036ba1b575da?auto=format&fit=crop&w=1600&q=80',
+  Hockey:
+    'https://images.unsplash.com/photo-1580748141549-71748dbe0bdc?auto=format&fit=crop&w=1600&q=80',
+  Other:
+    'https://images.unsplash.com/photo-1461896836934-ffe607ba8211?auto=format&fit=crop&w=1600&q=80',
+};
+
+function getSportBackdrop(sport: string, customUrl?: string): string {
+  if (customUrl && customUrl.startsWith('http')) return customUrl;
+  return SPORT_FALLBACK_BACKDROPS[sport] || SPORT_FALLBACK_BACKDROPS.Other;
+}
+
 function hashNumericId(str: string): number {
   let hash = 0;
   for (let i = 0; i < str.length; i += 1) {
@@ -79,20 +91,17 @@ function hashNumericId(str: string): number {
   return Math.abs(hash) || 1;
 }
 
-function formatLocalKickoff(isoDate: string, nowMs: number): {
-  label: string;
-  countdown: string;
-  hasStarted: boolean;
-} {
+function formatLocalKickoff(
+  isoDate: string,
+  nowMs: number
+): { label: string; countdown: string } {
   const date = new Date(isoDate);
   const ts = date.getTime();
   if (Number.isNaN(ts)) {
-    return { label: 'Scheduled', countdown: '', hasStarted: false };
+    return { label: 'Scheduled', countdown: 'Upcoming' };
   }
 
   const diffMs = ts - nowMs;
-  const hasStarted = diffMs <= 0;
-
   const today = new Date(nowMs);
   const isToday =
     date.getDate() === today.getDate() &&
@@ -113,12 +122,14 @@ function formatLocalKickoff(isoDate: string, nowMs: number): {
     ? 'Today'
     : isTomorrow
       ? 'Tomorrow'
-      : date.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+      : date.toLocaleDateString([], {
+          weekday: 'short',
+          month: 'short',
+          day: 'numeric',
+        });
 
-  let countdown = '';
-  if (hasStarted) {
-    countdown = 'Starting now';
-  } else {
+  let countdown = 'Starting soon';
+  if (diffMs > 0) {
     const mins = Math.floor(diffMs / 60_000);
     const hrs = Math.floor(mins / 60);
     const remMins = mins % 60;
@@ -130,14 +141,17 @@ function formatLocalKickoff(isoDate: string, nowMs: number): {
   return {
     label: `${dayPrefix} · ${timeStr}`,
     countdown,
-    hasStarted,
   };
 }
 
 function formatReplayDate(isoDate: string): string {
   const d = new Date(isoDate);
   if (Number.isNaN(d.getTime())) return 'Recent';
-  return d.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+  return d.toLocaleDateString([], {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
 }
 
 function stripScoreFromTitle(title: string): string {
@@ -163,13 +177,11 @@ const SportsLivePage: React.FC = () => {
   const [resolvingId, setResolvingId] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
-  // Tick every 30s so upcoming matches automatically promote to Live Now when kickoff arrives
   useEffect(() => {
     const timer = window.setInterval(() => setNowMs(Date.now()), 30_000);
     return () => window.clearInterval(timer);
   }, []);
 
-  // Reset league chip when sport changes
   useEffect(() => {
     setSelectedLeague('All Leagues');
   }, [selectedSport]);
@@ -196,27 +208,20 @@ const SportsLivePage: React.FC = () => {
     staleTime: 5 * 60 * 1000,
   });
 
-  const {
-    data: highlightsList = [],
-    isLoading: highlightsLoading,
-  } = useQuery({
+  const { data: highlightsList = [], isLoading: highlightsLoading } = useQuery({
     queryKey: ['sports', 'replays', 'highlights'],
     queryFn: () => fetchSportsReplays('all', 'highlights'),
     enabled: mode === 'highlights',
     staleTime: 5 * 60 * 1000,
   });
 
-  const {
-    data: tvChannels = [],
-    isLoading: tvLoading,
-  } = useQuery({
+  const { data: tvChannels = [], isLoading: tvLoading } = useQuery({
     queryKey: ['sports', 'live-tv'],
     queryFn: fetchLiveTvChannels,
     enabled: mode === 'live-tv',
     staleTime: 15 * 60 * 1000,
   });
 
-  // Partition Live vs Upcoming with automatic kickoff promotion
   const { liveEvents, upcomingEvents } = useMemo(() => {
     const all = sportsSnapshot?.events || [];
     const live: SportEvent[] = [];
@@ -226,7 +231,9 @@ const SportsLivePage: React.FC = () => {
       const startTs = new Date(ev.startsAt).getTime();
       const promotedLive =
         ev.isLive ||
-        (!Number.isNaN(startTs) && startTs <= nowMs && nowMs - startTs < 3 * 60 * 60 * 1000);
+        (!Number.isNaN(startTs) &&
+          startTs <= nowMs &&
+          nowMs - startTs < 3 * 60 * 60 * 1000);
 
       if (promotedLive) {
         live.push({ ...ev, isLive: true });
@@ -238,130 +245,13 @@ const SportsLivePage: React.FC = () => {
     return { liveEvents: live, upcomingEvents: upcoming };
   }, [sportsSnapshot?.events, nowMs]);
 
-  // Dynamic league chips for the selected sport
-  const availableLeagues = useMemo(() => {
-    if (selectedSport === 'All') return [];
-    const preset = LEAGUE_PRESETS[selectedSport] || ['All Leagues'];
-    const dynamic = new Set<string>(preset);
-
-    const pool =
-      mode === 'full-replays'
-        ? fullReplays
-        : mode === 'highlights'
-          ? highlightsList
-          : mode === 'upcoming'
-            ? upcomingEvents
-            : liveEvents;
-
-    pool.forEach((item) => {
-      if (item.sport === selectedSport && item.league) {
-        dynamic.add(item.league);
-      }
-    });
-
-    return Array.from(dynamic);
-  }, [selectedSport, mode, fullReplays, highlightsList, upcomingEvents, liveEvents]);
-
-  const matchesFavorite = (title: string, league?: string): boolean => {
-    if (favoriteTeams.length === 0) return false;
-    const hay = `${title} ${league || ''}`.toLowerCase();
-    return favoriteTeams.some((fav) => hay.includes(fav.toLowerCase()));
-  };
-
-  // Filtered Live / Upcoming Events
-  const filteredEvents = useMemo(() => {
-    const base = mode === 'upcoming' ? upcomingEvents : liveEvents;
-    const q = searchTerm.trim().toLowerCase();
-
-    const filtered = base.filter((ev) => {
-      if (selectedSport !== 'All' && ev.sport !== selectedSport) return false;
-      if (
-        selectedLeague !== 'All Leagues' &&
-        !ev.league.toLowerCase().includes(selectedLeague.toLowerCase()) &&
-        !ev.title.toLowerCase().includes(selectedLeague.toLowerCase())
-      ) {
-        return false;
-      }
-      if (q) {
-        const hay = `${ev.title} ${ev.league} ${ev.sport}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
-
-    // Pin favorite teams/leagues to top
-    return [...filtered].sort((a, b) => {
-      const aFav = matchesFavorite(a.title, a.league) ? 1 : 0;
-      const bFav = matchesFavorite(b.title, b.league) ? 1 : 0;
-      return bFav - aFav;
-    });
-  }, [
-    mode,
-    upcomingEvents,
-    liveEvents,
-    selectedSport,
-    selectedLeague,
-    searchTerm,
-    favoriteTeams,
-  ]);
-
-  // Filtered Full Replays / Highlights
-  const filteredReplays = useMemo(() => {
-    const base = mode === 'highlights' ? highlightsList : fullReplays;
-    const q = searchTerm.trim().toLowerCase();
-
-    const filtered = base.filter((rep) => {
-      if (selectedSport !== 'All' && rep.sport !== selectedSport) return false;
-      if (
-        selectedLeague !== 'All Leagues' &&
-        !rep.league.toLowerCase().includes(selectedLeague.toLowerCase()) &&
-        !rep.title.toLowerCase().includes(selectedLeague.toLowerCase())
-      ) {
-        return false;
-      }
-      if (q) {
-        const hay = `${rep.title} ${rep.league} ${rep.sport} ${rep.sourceSite}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
-
-    return [...filtered].sort((a, b) => {
-      const aFav = matchesFavorite(a.title, a.league) ? 1 : 0;
-      const bFav = matchesFavorite(b.title, b.league) ? 1 : 0;
-      return bFav - aFav;
-    });
-  }, [
-    mode,
-    highlightsList,
-    fullReplays,
-    selectedSport,
-    selectedLeague,
-    searchTerm,
-    favoriteTeams,
-  ]);
-
-  // Filtered Live TV Channels
-  const filteredChannels = useMemo(() => {
-    const q = searchTerm.trim().toLowerCase();
-    return tvChannels.filter((ch) => {
-      if (selectedTvCategory !== 'All' && !ch.categories.includes(selectedTvCategory)) {
-        return false;
-      }
-      if (q) {
-        const hay = `${ch.name} ${ch.country} ${ch.categories.join(' ')}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
-  }, [tvChannels, selectedTvCategory, searchTerm]);
-
-  // Launch Live / Upcoming Match
   const handleWatchLiveEvent = async (ev: SportEvent) => {
     setResolvingId(ev.id);
     try {
       const sources =
-        ev.sources.length > 0 ? ev.sources : await resolveEventStreamsOnDemand(ev);
+        ev.sources.length > 0
+          ? ev.sources
+          : await resolveEventStreamsOnDemand(ev);
 
       if (sources.length === 0) {
         addToast('Streams for this match open closer to kickoff.', 'info');
@@ -371,10 +261,7 @@ const SportsLivePage: React.FC = () => {
         id: hashNumericId(ev.id),
         type: 'sports',
         title: spoilerFreeMode ? stripScoreFromTitle(ev.title) : ev.title,
-        sportEvent: {
-          ...ev,
-          sources,
-        },
+        sportEvent: { ...ev, sources },
         posterUrl: ev.posterUrl,
       });
       setIsPlayerOpen(true);
@@ -383,17 +270,12 @@ const SportsLivePage: React.FC = () => {
     }
   };
 
-  // Launch Two-Step Full-Match Replay or Highlights
   const handleWatchReplay = async (item: SportReplayItem) => {
     setResolvingId(item.id);
     try {
       const resolved = await resolveReplaySegmentsOnDemand(item);
       const segments = resolved.segments;
       const flatSources = segments.flatMap((seg) => seg.sources);
-
-      if (flatSources.length === 0) {
-        addToast('No direct iframe found — opening source fallback option in player.', 'info');
-      }
 
       const syntheticEvent: SportEvent = {
         id: item.id,
@@ -423,7 +305,6 @@ const SportsLivePage: React.FC = () => {
     }
   };
 
-  // Launch 24/7 Live TV Channel (.m3u8)
   const handleWatchLiveTv = (channel: LiveTvChannel) => {
     setPlayerMedia({
       id: hashNumericId(channel.id),
@@ -443,7 +324,7 @@ const SportsLivePage: React.FC = () => {
           {
             id: `${channel.id}-hls`,
             provider: 'replay',
-            name: `${channel.name} · HLS Live`,
+            name: `${channel.name} · HLS`,
             quality: 'HD',
             embedUrl: channel.streamUrl,
             isLive: true,
@@ -454,36 +335,262 @@ const SportsLivePage: React.FC = () => {
     setIsPlayerOpen(true);
   };
 
+  // Build standardized Hero Slides from top Live Matches + Full Replays
+  const heroSlides: UnifiedHeroSlide[] = useMemo(() => {
+    const topLive = liveEvents.slice(0, 4).map((ev) => {
+      const meta: string[] = [
+        ev.matchClock || 'LIVE',
+        ev.sport,
+        ev.league,
+      ];
+      if (!spoilerFreeMode && ev.liveScore) meta.push(ev.liveScore);
+
+      return {
+        id: `sport-${ev.id}`,
+        title: spoilerFreeMode ? stripScoreFromTitle(ev.title) : ev.title,
+        backdropUrl: getSportBackdrop(ev.sport, ev.posterUrl),
+        logoUrl: null,
+        metaItems: meta,
+        overview: `${ev.league} live broadcast with multi-server stream switching.`,
+        primaryLabel: 'Watch Live',
+        onPlay: () => handleWatchLiveEvent(ev),
+        secondaryLabel: 'Full Replays',
+        onSecondary: () => setMode('full-replays'),
+      };
+    });
+
+    const topReplays = fullReplays.slice(0, 3).map((rep) => ({
+      id: `replay-${rep.id}`,
+      title: spoilerFreeMode ? stripScoreFromTitle(rep.title) : rep.title,
+      backdropUrl: getSportBackdrop(rep.sport, rep.thumbnailUrl),
+      logoUrl: null,
+      metaItems: ['Full Match', rep.sport, rep.league, rep.sourceSite],
+      overview: `Complete full-match replay from ${rep.sourceSite}.`,
+      primaryLabel: 'Watch Replay',
+      onPlay: () => handleWatchReplay(rep),
+    }));
+
+    return [...topLive, ...topReplays].slice(0, 6);
+  }, [liveEvents, fullReplays, spoilerFreeMode]);
+
+  const availableLeagues = useMemo(() => {
+    if (selectedSport === 'All') return [];
+    const preset = LEAGUE_PRESETS[selectedSport] || ['All Leagues'];
+    const dynamic = new Set<string>(preset);
+
+    const pool =
+      mode === 'full-replays'
+        ? fullReplays
+        : mode === 'highlights'
+          ? highlightsList
+          : mode === 'upcoming'
+            ? upcomingEvents
+            : liveEvents;
+
+    pool.forEach((item) => {
+      if (item.sport === selectedSport && item.league) {
+        dynamic.add(item.league);
+      }
+    });
+
+    return Array.from(dynamic);
+  }, [selectedSport, mode, fullReplays, highlightsList, upcomingEvents, liveEvents]);
+
+  const matchesFavorite = (title: string, league?: string): boolean => {
+    if (favoriteTeams.length === 0) return false;
+    const hay = `${title} ${league || ''}`.toLowerCase();
+    return favoriteTeams.some((fav) => hay.includes(fav.toLowerCase()));
+  };
+
+  const filteredEvents = useMemo(() => {
+    const base = mode === 'upcoming' ? upcomingEvents : liveEvents;
+    const q = searchTerm.trim().toLowerCase();
+
+    const filtered = base.filter((ev) => {
+      if (selectedSport !== 'All' && ev.sport !== selectedSport) return false;
+      if (
+        selectedLeague !== 'All Leagues' &&
+        !ev.league.toLowerCase().includes(selectedLeague.toLowerCase()) &&
+        !ev.title.toLowerCase().includes(selectedLeague.toLowerCase())
+      ) {
+        return false;
+      }
+      if (q) {
+        const hay = `${ev.title} ${ev.league} ${ev.sport}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    return [...filtered].sort((a, b) => {
+      const aFav = matchesFavorite(a.title, a.league) ? 1 : 0;
+      const bFav = matchesFavorite(b.title, b.league) ? 1 : 0;
+      return bFav - aFav;
+    });
+  }, [
+    mode,
+    upcomingEvents,
+    liveEvents,
+    selectedSport,
+    selectedLeague,
+    searchTerm,
+    favoriteTeams,
+  ]);
+
+  const filteredReplays = useMemo(() => {
+    const base = mode === 'highlights' ? highlightsList : fullReplays;
+    const q = searchTerm.trim().toLowerCase();
+
+    const filtered = base.filter((rep) => {
+      if (selectedSport !== 'All' && rep.sport !== selectedSport) return false;
+      if (
+        selectedLeague !== 'All Leagues' &&
+        !rep.league.toLowerCase().includes(selectedLeague.toLowerCase()) &&
+        !rep.title.toLowerCase().includes(selectedLeague.toLowerCase())
+      ) {
+        return false;
+      }
+      if (q) {
+        const hay =
+          `${rep.title} ${rep.league} ${rep.sport} ${rep.sourceSite}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    return [...filtered].sort((a, b) => {
+      const aFav = matchesFavorite(a.title, a.league) ? 1 : 0;
+      const bFav = matchesFavorite(b.title, b.league) ? 1 : 0;
+      return bFav - aFav;
+    });
+  }, [
+    mode,
+    highlightsList,
+    fullReplays,
+    selectedSport,
+    selectedLeague,
+    searchTerm,
+    favoriteTeams,
+  ]);
+
+  const filteredChannels = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return tvChannels.filter((ch) => {
+      if (
+        selectedTvCategory !== 'All' &&
+        !ch.categories.includes(selectedTvCategory)
+      ) {
+        return false;
+      }
+      if (q) {
+        const hay =
+          `${ch.name} ${ch.country} ${ch.categories.join(' ')}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [tvChannels, selectedTvCategory, searchTerm]);
+
   const isRefreshing = liveFetching || fullReplaysFetching;
 
   return (
-    <div className="min-h-screen w-full text-white pt-28 pb-20">
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-14 space-y-6">
-        {/* Top Header + Spoiler-Free Toggle + Refresh */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-white">
-              Sports Hub
-            </h1>
-            <p className="text-[14px] text-white/65 mt-1">
-              Live matches, 90-minute full replays, highlights, and 24/7 sports channels.
-            </p>
+    <div className="w-full bg-transparent text-white pb-16">
+      {/* Standardized Full-Bleed Hero Showcase */}
+      <HeroBanner slides={heroSlides} />
+
+      {/* Seamless Transition Container Overlapping Hero Bottom */}
+      <div className="relative z-20 -mt-6 max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-14 space-y-6">
+        {/* Clean Text-Only Mode Switcher + Spoiler-Free + Search */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
+          <div className="liquid-glass-dock p-1 rounded-full inline-flex items-center gap-1 overflow-x-auto scrollbar-hide max-w-full">
+            <button
+              type="button"
+              onClick={() => setMode('live')}
+              className={`h-9 px-4 rounded-full text-[13px] whitespace-nowrap cursor-pointer transition-all ${
+                mode === 'live'
+                  ? 'liquid-glass-active font-semibold'
+                  : 'text-white/75 hover:text-white font-medium'
+              }`}
+            >
+              Live Now ({liveEvents.length})
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setMode('upcoming')}
+              className={`h-9 px-4 rounded-full text-[13px] whitespace-nowrap cursor-pointer transition-all ${
+                mode === 'upcoming'
+                  ? 'liquid-glass-active font-semibold'
+                  : 'text-white/75 hover:text-white font-medium'
+              }`}
+            >
+              Upcoming ({upcomingEvents.length})
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setMode('full-replays')}
+              className={`h-9 px-4 rounded-full text-[13px] whitespace-nowrap cursor-pointer transition-all ${
+                mode === 'full-replays'
+                  ? 'liquid-glass-active font-semibold'
+                  : 'text-white/75 hover:text-white font-medium'
+              }`}
+            >
+              Full Replays{fullReplays.length > 0 ? ` (${fullReplays.length})` : ''}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setMode('highlights')}
+              className={`h-9 px-4 rounded-full text-[13px] whitespace-nowrap cursor-pointer transition-all ${
+                mode === 'highlights'
+                  ? 'liquid-glass-active font-semibold'
+                  : 'text-white/75 hover:text-white font-medium'
+              }`}
+            >
+              Highlights
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setMode('live-tv')}
+              className={`h-9 px-4 rounded-full text-[13px] whitespace-nowrap cursor-pointer transition-all ${
+                mode === 'live-tv'
+                  ? 'liquid-glass-active font-semibold'
+                  : 'text-white/75 hover:text-white font-medium'
+              }`}
+            >
+              Live TV
+            </button>
           </div>
 
           <div className="flex items-center gap-2.5 flex-wrap">
             <button
               type="button"
               onClick={toggleSpoilerFreeMode}
-              className={`h-10 px-4 rounded-full text-[13px] font-medium inline-flex items-center gap-2 cursor-pointer transition-all ${
+              className={`h-10 px-4 rounded-full text-[13px] cursor-pointer transition-all ${
                 spoilerFreeMode
-                  ? 'liquid-glass-prominent text-emerald-300'
-                  : 'liquid-glass text-white/80 hover:text-white'
+                  ? 'liquid-glass-active font-semibold'
+                  : 'liquid-glass text-white/80 hover:text-white font-medium'
               }`}
-              title="Blur scores and hide spoiler results"
             >
-              {spoilerFreeMode ? <Shield size={15} /> : <ShieldOff size={15} />}
-              <span>Spoiler-Free: {spoilerFreeMode ? 'ON' : 'OFF'}</span>
+              Spoiler-Free: {spoilerFreeMode ? 'ON' : 'OFF'}
             </button>
+
+            <div className="liquid-glass h-10 px-4 rounded-full flex items-center gap-2 w-full sm:w-72">
+              <Search size={14} className="text-white/50 shrink-0" />
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder={
+                  mode === 'live-tv'
+                    ? 'Search channels...'
+                    : 'Filter teams, leagues, races...'
+                }
+                className="bg-transparent text-[13px] text-white placeholder:text-white/45 focus:outline-none w-full"
+              />
+            </div>
 
             <button
               type="button"
@@ -491,7 +598,7 @@ const SportsLivePage: React.FC = () => {
                 refetchLive();
                 refetchFullReplays();
               }}
-              aria-label="Refresh sports feeds"
+              aria-label="Refresh"
               className="liquid-glass w-10 h-10 rounded-full inline-flex items-center justify-center cursor-pointer text-white/80 hover:text-white"
             >
               <RefreshCw size={15} className={isRefreshing ? 'animate-spin' : ''} />
@@ -499,128 +606,32 @@ const SportsLivePage: React.FC = () => {
           </div>
         </div>
 
-        {/* Clean 5-Mode Segmented Control + Search Input */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
-          <div className="liquid-glass-dock p-1 rounded-full inline-flex items-center gap-1 overflow-x-auto scrollbar-hide max-w-full">
-            <button
-              type="button"
-              onClick={() => setMode('live')}
-              className={`h-9 px-4 rounded-full text-[13px] whitespace-nowrap inline-flex items-center gap-2 cursor-pointer transition-all ${
-                mode === 'live'
-                  ? 'liquid-glass-prominent font-semibold'
-                  : 'text-white/75 hover:text-white font-medium'
-              }`}
-            >
-              <Radio size={14} className="text-rose-400" />
-              <span>Live Now</span>
-              <span className="text-[11px] px-1.5 py-0.2 rounded-full bg-white/10 tabular-nums">
-                {liveEvents.length}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setMode('upcoming')}
-              className={`h-9 px-4 rounded-full text-[13px] whitespace-nowrap inline-flex items-center gap-2 cursor-pointer transition-all ${
-                mode === 'upcoming'
-                  ? 'liquid-glass-prominent font-semibold'
-                  : 'text-white/75 hover:text-white font-medium'
-              }`}
-            >
-              <Calendar size={14} />
-              <span>Upcoming</span>
-              <span className="text-[11px] px-1.5 py-0.2 rounded-full bg-white/10 tabular-nums">
-                {upcomingEvents.length}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setMode('full-replays')}
-              className={`h-9 px-4 rounded-full text-[13px] whitespace-nowrap inline-flex items-center gap-2 cursor-pointer transition-all ${
-                mode === 'full-replays'
-                  ? 'liquid-glass-prominent font-semibold'
-                  : 'text-white/75 hover:text-white font-medium'
-              }`}
-            >
-              <Film size={14} className="text-emerald-400" />
-              <span>Full Replays (90m+)</span>
-              {fullReplays.length > 0 && (
-                <span className="text-[11px] px-1.5 py-0.2 rounded-full bg-white/10 tabular-nums">
-                  {fullReplays.length}
-                </span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setMode('highlights')}
-              className={`h-9 px-4 rounded-full text-[13px] whitespace-nowrap inline-flex items-center gap-2 cursor-pointer transition-all ${
-                mode === 'highlights'
-                  ? 'liquid-glass-prominent font-semibold'
-                  : 'text-white/75 hover:text-white font-medium'
-              }`}
-            >
-              <Sparkles size={14} className="text-amber-400" />
-              <span>Highlights</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setMode('live-tv')}
-              className={`h-9 px-4 rounded-full text-[13px] whitespace-nowrap inline-flex items-center gap-2 cursor-pointer transition-all ${
-                mode === 'live-tv'
-                  ? 'liquid-glass-prominent font-semibold'
-                  : 'text-white/75 hover:text-white font-medium'
-              }`}
-            >
-              <Tv size={14} className="text-sky-400" />
-              <span>Live TV</span>
-            </button>
-          </div>
-
-          {/* Instant Filter Search Box */}
-          <div className="liquid-glass h-10 px-4 rounded-full flex items-center gap-2.5 w-full lg:w-80">
-            <Search size={15} className="text-white/50 shrink-0" />
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder={
-                mode === 'live-tv'
-                  ? 'Search TV channels or countries...'
-                  : 'Filter by team, fighter, league, or race...'
-              }
-              className="bg-transparent text-[13px] text-white placeholder:text-white/45 focus:outline-none w-full"
-            />
-          </div>
-        </div>
-
-        {/* Pinned Favorite Teams / Leagues Bar */}
+        {/* Pinned Favorite Teams / Leagues */}
         {favoriteTeams.length > 0 && mode !== 'live-tv' && (
           <div className="flex items-center gap-2 overflow-x-auto scrollbar-hide">
-            <span className="text-[12px] text-white/50 font-medium inline-flex items-center gap-1 shrink-0">
-              <Star size={12} className="text-amber-400 fill-amber-400" />
-              Pinned:
+            <span className="text-[12px] text-white/50 font-medium shrink-0">
+              Pinned
             </span>
             {favoriteTeams.map((team) => (
               <button
                 key={team}
                 type="button"
-                onClick={() => setSearchTerm((prev) => (prev === team ? '' : team))}
-                className={`h-7 px-3 rounded-full text-[12px] inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0 ${
+                onClick={() =>
+                  setSearchTerm((prev) => (prev === team ? '' : team))
+                }
+                className={`h-8 px-3.5 rounded-full text-[12px] cursor-pointer transition-all shrink-0 ${
                   searchTerm.toLowerCase() === team.toLowerCase()
-                    ? 'liquid-glass-prominent font-semibold'
+                    ? 'liquid-glass-active font-semibold'
                     : 'liquid-glass text-white/80 hover:text-white'
                 }`}
               >
-                <span>{team}</span>
+                {team}
               </button>
             ))}
           </div>
         )}
 
-        {/* 2-Level Drilldown: Sport Pills + Dynamic League Chips (or TV Categories) */}
+        {/* Sport Pills & Dynamic League Chips (Pure Typography) */}
         {mode === 'live-tv' ? (
           <div className="flex items-center gap-2 overflow-x-auto scrollbar-hide pb-1">
             {TV_CATEGORIES.map((cat) => {
@@ -632,8 +643,8 @@ const SportsLivePage: React.FC = () => {
                   onClick={() => setSelectedTvCategory(cat)}
                   className={`h-9 px-4 rounded-full text-[13px] whitespace-nowrap cursor-pointer transition-all ${
                     active
-                      ? 'liquid-glass-prominent font-semibold'
-                      : 'liquid-glass text-white/75 hover:text-white font-medium'
+                      ? 'liquid-glass-active font-semibold'
+                      : 'liquid-glass text-white/80 hover:text-white font-medium'
                   }`}
                 >
                   {cat}
@@ -643,7 +654,6 @@ const SportsLivePage: React.FC = () => {
           </div>
         ) : (
           <div className="space-y-2.5">
-            {/* Level 1: Sport Pills */}
             <div className="flex items-center gap-2 overflow-x-auto scrollbar-hide pb-1">
               {SPORT_PILLS.map((sport) => {
                 const active = selectedSport === sport;
@@ -654,8 +664,8 @@ const SportsLivePage: React.FC = () => {
                     onClick={() => setSelectedSport(sport)}
                     className={`h-9 px-4 rounded-full text-[13px] whitespace-nowrap cursor-pointer transition-all ${
                       active
-                        ? 'liquid-glass-prominent font-semibold'
-                        : 'liquid-glass text-white/75 hover:text-white font-medium'
+                        ? 'liquid-glass-active font-semibold'
+                        : 'liquid-glass text-white/80 hover:text-white font-medium'
                     }`}
                   >
                     {sport}
@@ -664,7 +674,6 @@ const SportsLivePage: React.FC = () => {
               })}
             </div>
 
-            {/* Level 2: Dynamic League Chips */}
             {selectedSport !== 'All' && availableLeagues.length > 1 && (
               <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide pb-1">
                 {availableLeagues.map((league) => {
@@ -676,8 +685,8 @@ const SportsLivePage: React.FC = () => {
                       onClick={() => setSelectedLeague(league)}
                       className={`h-8 px-3.5 rounded-full text-[12px] whitespace-nowrap cursor-pointer transition-all ${
                         active
-                          ? 'liquid-glass-prominent font-semibold'
-                          : 'liquid-glass-surface text-white/70 hover:text-white'
+                          ? 'liquid-glass-active font-semibold'
+                          : 'liquid-glass-surface text-white/75 hover:text-white'
                       }`}
                     >
                       {league}
@@ -689,7 +698,7 @@ const SportsLivePage: React.FC = () => {
           </div>
         )}
 
-        {/* CONTENT AREA */}
+        {/* LIVE & UPCOMING GRID */}
         {(mode === 'live' || mode === 'upcoming') && (
           <>
             {liveLoading ? (
@@ -697,17 +706,14 @@ const SportsLivePage: React.FC = () => {
                 {Array.from({ length: 6 }).map((_, idx) => (
                   <div
                     key={idx}
-                    className="h-44 rounded-[22px] bg-white/[0.04] animate-pulse"
+                    className="h-44 rounded-[20px] bg-white/[0.04]"
                   />
                 ))}
               </div>
             ) : filteredEvents.length === 0 ? (
-              <div className="liquid-glass-surface rounded-[24px] p-12 text-center">
+              <div className="liquid-glass-surface rounded-[28px] p-12 text-center">
                 <p className="text-[15px] font-medium text-white/80">
-                  No {mode === 'live' ? 'live' : 'upcoming'} matches found for this filter.
-                </p>
-                <p className="text-[13px] text-white/50 mt-1">
-                  Try switching sports or clearing your search query.
+                  No {mode === 'live' ? 'live' : 'upcoming'} matches found.
                 </p>
               </div>
             ) : (
@@ -719,16 +725,16 @@ const SportsLivePage: React.FC = () => {
                   const displayTitle = spoilerFreeMode
                     ? stripScoreFromTitle(ev.title)
                     : ev.title;
-                  const streamCount = ev.sources.length + (ev.streamedRefs?.length || 0);
+                  const streamCount =
+                    ev.sources.length + (ev.streamedRefs?.length || 0);
                   const isBusy = resolvingId === ev.id;
 
                   return (
                     <div
                       key={ev.id}
                       onClick={() => handleWatchLiveEvent(ev)}
-                      className="liquid-glass-surface rounded-[22px] p-4 flex flex-col justify-between gap-4 cursor-pointer hover:bg-white/[0.07] transition-all group"
+                      className="liquid-glass-surface rounded-[20px] p-4 flex flex-col justify-between gap-4 cursor-pointer hover:bg-white/[0.07] transition-all"
                     >
-                      {/* Top Meta Row */}
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2 min-w-0">
                           {ev.isLive ? (
@@ -740,7 +746,7 @@ const SportsLivePage: React.FC = () => {
                               {kickoff.countdown}
                             </span>
                           )}
-                          <span className="text-[12px] text-white/60 truncate">
+                          <span className="text-[12px] text-white/55 truncate">
                             {ev.sport} · {ev.league}
                           </span>
                         </div>
@@ -751,7 +757,7 @@ const SportsLivePage: React.FC = () => {
                             e.stopPropagation();
                             toggleFavoriteTeam(pinTarget);
                           }}
-                          aria-label="Pin favorite team or league"
+                          aria-label="Pin favorite"
                           className="w-8 h-8 rounded-full inline-flex items-center justify-center hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
                         >
                           <Star
@@ -765,7 +771,6 @@ const SportsLivePage: React.FC = () => {
                         </button>
                       </div>
 
-                      {/* Teams / Match Title + ESPN Score Overlay */}
                       <div className="flex items-center justify-between gap-3">
                         <div className="min-w-0 flex-1">
                           {ev.homeTeam && ev.awayTeam ? (
@@ -805,7 +810,9 @@ const SportsLivePage: React.FC = () => {
                         {ev.liveScore && (
                           <div
                             className={`liquid-glass px-3 py-1.5 rounded-[14px] text-[15px] font-bold tabular-nums shrink-0 transition-all ${
-                              spoilerFreeMode ? 'blur-sm select-none opacity-60' : ''
+                              spoilerFreeMode
+                                ? 'blur-sm select-none opacity-60'
+                                : ''
                             }`}
                           >
                             {ev.liveScore}
@@ -813,29 +820,19 @@ const SportsLivePage: React.FC = () => {
                         )}
                       </div>
 
-                      {/* Bottom Footer Row */}
                       <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/[0.06]">
-                        <div className="flex items-center gap-3 text-[12px] text-white/55 tabular-nums">
-                          <span className="inline-flex items-center gap-1">
-                            <Clock size={12} />
-                            {kickoff.label}
-                          </span>
-                          {typeof ev.viewers === 'number' && ev.viewers > 0 && (
-                            <span className="inline-flex items-center gap-1">
-                              <Users size={12} />
-                              {ev.viewers.toLocaleString()}
-                            </span>
-                          )}
-                        </div>
+                        <span className="text-[12px] text-white/50 tabular-nums">
+                          {kickoff.label}
+                        </span>
 
-                        <span className="liquid-glass-prominent h-8 px-3.5 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5">
+                        <span className="liquid-glass-active h-8 px-3.5 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5">
                           {isBusy ? (
                             <Loader2 size={13} className="animate-spin" />
                           ) : (
                             <Play size={12} className="fill-current" />
                           )}
                           <span>
-                            {streamCount > 0 ? `Watch (${streamCount})` : 'Open'}
+                            {streamCount > 0 ? `Watch (${streamCount})` : 'Watch'}
                           </span>
                         </span>
                       </div>
@@ -847,6 +844,7 @@ const SportsLivePage: React.FC = () => {
           </>
         )}
 
+        {/* FULL REPLAYS & HIGHLIGHTS GRID */}
         {(mode === 'full-replays' || mode === 'highlights') && (
           <>
             {(mode === 'full-replays' ? fullReplaysLoading : highlightsLoading) ? (
@@ -854,17 +852,14 @@ const SportsLivePage: React.FC = () => {
                 {Array.from({ length: 8 }).map((_, idx) => (
                   <div
                     key={idx}
-                    className="aspect-[16/11] rounded-[20px] bg-white/[0.04] animate-pulse"
+                    className="aspect-[16/11] rounded-[20px] bg-white/[0.04]"
                   />
                 ))}
               </div>
             ) : filteredReplays.length === 0 ? (
-              <div className="liquid-glass-surface rounded-[24px] p-12 text-center">
+              <div className="liquid-glass-surface rounded-[28px] p-12 text-center">
                 <p className="text-[15px] font-medium text-white/80">
-                  No {mode === 'full-replays' ? 'full-match replays' : 'highlights'} matched your filter.
-                </p>
-                <p className="text-[13px] text-white/50 mt-1">
-                  Select &ldquo;All&rdquo; sports or click Refresh to fetch the latest uploads.
+                  No {mode === 'full-replays' ? 'full replays' : 'highlights'} found.
                 </p>
               </div>
             ) : (
@@ -882,8 +877,7 @@ const SportsLivePage: React.FC = () => {
                       onClick={() => handleWatchReplay(item)}
                       className="liquid-glass-surface rounded-[20px] overflow-hidden flex flex-col justify-between cursor-pointer group hover:bg-white/[0.07] transition-all"
                     >
-                      {/* 16:9 Thumbnail */}
-                      <div className="relative aspect-video w-full bg-gradient-to-br from-slate-800/80 to-zinc-950 overflow-hidden">
+                      <div className="relative aspect-video w-full bg-white/[0.03] overflow-hidden">
                         {item.thumbnailUrl ? (
                           <img
                             src={item.thumbnailUrl}
@@ -894,27 +888,21 @@ const SportsLivePage: React.FC = () => {
                             }`}
                           />
                         ) : (
-                          <div className="w-full h-full flex items-center justify-center text-white/25 text-[12px] font-semibold uppercase tracking-widest">
+                          <div className="w-full h-full flex items-center justify-center text-white/30 text-[12px] font-semibold uppercase tracking-widest">
                             {item.sport}
                           </div>
                         )}
 
                         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
 
-                        {/* Format Pill (FULL MATCH vs HIGHLIGHTS) */}
-                        <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
-                          {item.format === 'full-match' ? (
-                            <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/25 backdrop-blur-md text-emerald-200 text-[10px] font-bold uppercase tracking-wider">
-                              Full Match
-                            </span>
-                          ) : (
-                            <span className="px-2.5 py-0.5 rounded-full bg-amber-500/25 backdrop-blur-md text-amber-200 text-[10px] font-bold uppercase tracking-wider">
-                              Highlights
-                            </span>
-                          )}
+                        <div className="absolute top-2.5 left-2.5">
+                          <span className="liquid-glass-dock px-2.5 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider text-white">
+                            {item.format === 'full-match'
+                              ? 'Full Match'
+                              : 'Highlights'}
+                          </span>
                         </div>
 
-                        {/* Pin Button */}
                         <button
                           type="button"
                           onClick={(e) => {
@@ -934,11 +922,12 @@ const SportsLivePage: React.FC = () => {
                           />
                         </button>
 
-                        {/* Center Play / Resolving Indicator */}
                         <div className="absolute inset-0 flex items-center justify-center">
                           <div
-                            className={`liquid-glass-prominent w-11 h-11 rounded-full flex items-center justify-center transition-opacity ${
-                              isBusy ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+                            className={`liquid-glass-active w-11 h-11 rounded-full flex items-center justify-center transition-opacity ${
+                              isBusy
+                                ? 'opacity-100'
+                                : 'opacity-0 group-hover:opacity-100'
                             }`}
                           >
                             {isBusy ? (
@@ -949,7 +938,6 @@ const SportsLivePage: React.FC = () => {
                           </div>
                         </div>
 
-                        {/* Bottom League Overlay */}
                         <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between gap-2">
                           <span className="text-[11px] font-semibold text-white/90 truncate">
                             {item.sport} · {item.league}
@@ -960,16 +948,15 @@ const SportsLivePage: React.FC = () => {
                         </div>
                       </div>
 
-                      {/* Card Body */}
                       <div className="p-3.5 flex-1 flex flex-col justify-between gap-2">
                         <h3 className="text-[14px] font-semibold text-white line-clamp-2 leading-snug">
                           {displayTitle}
                         </h3>
 
-                        <div className="flex items-center justify-between text-[11px] text-white/55 tabular-nums pt-1">
+                        <div className="flex items-center justify-between text-[11px] text-white/50 tabular-nums pt-1">
                           <span>{formatReplayDate(item.publishedAt)}</span>
                           <span className="text-white/75 font-medium">
-                            {isBusy ? 'Resolving segments...' : 'Watch Replay'}
+                            {isBusy ? 'Loading...' : 'Watch'}
                           </span>
                         </div>
                       </div>
@@ -981,6 +968,7 @@ const SportsLivePage: React.FC = () => {
           </>
         )}
 
+        {/* LIVE TV GRID */}
         {mode === 'live-tv' && (
           <>
             {tvLoading ? (
@@ -988,14 +976,14 @@ const SportsLivePage: React.FC = () => {
                 {Array.from({ length: 10 }).map((_, idx) => (
                   <div
                     key={idx}
-                    className="h-32 rounded-[20px] bg-white/[0.04] animate-pulse"
+                    className="h-32 rounded-[20px] bg-white/[0.04]"
                   />
                 ))}
               </div>
             ) : filteredChannels.length === 0 ? (
-              <div className="liquid-glass-surface rounded-[24px] p-12 text-center">
+              <div className="liquid-glass-surface rounded-[28px] p-12 text-center">
                 <p className="text-[15px] font-medium text-white/80">
-                  No Live TV channels matched your filter.
+                  No channels found.
                 </p>
               </div>
             ) : (
@@ -1005,7 +993,7 @@ const SportsLivePage: React.FC = () => {
                     key={ch.id}
                     type="button"
                     onClick={() => handleWatchLiveTv(ch)}
-                    className="liquid-glass-surface rounded-[20px] p-4 flex flex-col justify-between gap-3 text-left cursor-pointer hover:bg-white/[0.07] transition-all group"
+                    className="liquid-glass-surface rounded-[20px] p-4 flex flex-col justify-between gap-3 text-left cursor-pointer hover:bg-white/[0.07] transition-all"
                   >
                     <div className="flex items-center justify-between gap-2">
                       {ch.logo ? (
@@ -1016,21 +1004,21 @@ const SportsLivePage: React.FC = () => {
                           className="h-9 max-w-[110px] object-contain"
                         />
                       ) : (
-                        <div className="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center text-[12px] font-bold">
+                        <span className="text-[13px] font-bold text-white/60">
                           TV
-                        </div>
+                        </span>
                       )}
-                      <span className="liquid-glass px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase">
+                      <span className="text-[11px] font-semibold uppercase text-white/55">
                         {ch.country}
                       </span>
                     </div>
 
                     <div>
-                      <h3 className="text-[14px] font-semibold text-white truncate group-hover:text-sky-300 transition-colors">
+                      <h3 className="text-[14px] font-semibold text-white truncate">
                         {ch.name}
                       </h3>
-                      <p className="text-[11px] text-white/55 truncate mt-0.5">
-                        {ch.categories.join(' · ')} · HLS 24/7
+                      <p className="text-[11px] text-white/50 truncate mt-0.5">
+                        {ch.categories.join(' · ')}
                       </p>
                     </div>
                   </button>

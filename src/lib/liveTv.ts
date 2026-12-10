@@ -1,6 +1,6 @@
 import { LiveTvChannel } from '../types';
 
-const LIVE_TV_CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes
+const LIVE_TV_CACHE_TTL_MS = 30 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 10_000;
 
 interface IptvChannelRaw {
@@ -67,7 +67,6 @@ export async function fetchLiveTvChannels(): Promise<LiveTvChannel[]> {
     return cachedChannels.data;
   }
 
-  // Map channel ID -> best HTTPS .m3u8 stream URL
   const streamByChannelId = new Map<string, string>();
   for (const st of streamsRaw) {
     if (!st.channel || !st.url) continue;
@@ -100,7 +99,6 @@ export async function fetchLiveTvChannels(): Promise<LiveTvChannel[]> {
     });
   }
 
-  // Sort channels with logos first, prioritizing Sports & News, then alphabetically
   joined.sort((a, b) => {
     const aSports = a.categories.includes('Sports') ? 2 : 0;
     const bSports = b.categories.includes('Sports') ? 2 : 0;

@@ -1,134 +1,417 @@
-import React from 'react';
+import React, { useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import {
   getTrending,
   getPopularMovies,
   getTopRatedMovies,
   getPopularTV,
   getTopRatedTV,
-  getNowPlaying,
+  getUpcomingTVSchedule,
+  getBackdropUrl,
+  getPosterUrl,
 } from '../lib/tmdb';
-import { Movie } from '../types';
 import { useStore } from '../store/useStore';
 import HeroBanner from './HeroBanner';
 import MediaRow from './MediaRow';
+import ContinueWatchingCard from './ContinueWatchingCard';
 
 const HomePage: React.FC = () => {
-  const { continueWatching, setActiveTab } = useStore();
+  const {
+    continueWatching,
+    setActiveTab,
+    setSelectedMedia,
+    setIsModalOpen,
+  } = useStore();
 
-  const { data: trending } = useQuery({
+  const [selectedDay, setSelectedDay] = useState<string>('All');
+  const scheduleScrollRef = useRef<HTMLDivElement>(null);
+  const upcomingScrollRef = useRef<HTMLDivElement>(null);
+
+  const { data: trendingAll, isLoading: loadingTrending } = useQuery({
     queryKey: ['trending', 'all', 'week'],
     queryFn: () => getTrending('all', 'week'),
   });
-  const { data: popularMovies } = useQuery({
+
+  const { data: popularMovies, isLoading: loadingPopularMovies } = useQuery({
     queryKey: ['movies', 'popular'],
     queryFn: () => getPopularMovies(1),
   });
-  const { data: topRatedMovies } = useQuery({
+
+  const { data: topRatedMovies, isLoading: loadingTopMovies } = useQuery({
     queryKey: ['movies', 'top_rated'],
     queryFn: () => getTopRatedMovies(1),
   });
-  const { data: nowPlaying } = useQuery({
-    queryKey: ['movies', 'now_playing'],
-    queryFn: () => getNowPlaying(1),
-  });
-  const { data: popularTV } = useQuery({
+
+  const { data: popularTV, isLoading: loadingPopularTV } = useQuery({
     queryKey: ['tv', 'popular'],
     queryFn: () => getPopularTV(1),
   });
-  const { data: topRatedTV } = useQuery({
+
+  const { data: topRatedTV, isLoading: loadingTopTV } = useQuery({
     queryKey: ['tv', 'top_rated'],
     queryFn: () => getTopRatedTV(1),
   });
 
-  const continueMovies: Movie[] = continueWatching
-    .map((c) => c.movie)
-    .filter((m): m is Movie => Boolean(m));
+  const { data: tvSchedule, isLoading: loadingSchedule } = useQuery({
+    queryKey: ['tv', 'upcoming-schedule'],
+    queryFn: getUpcomingTVSchedule,
+  });
+
+  const heroItems =
+    trendingAll?.results && trendingAll.results.length > 0
+      ? trendingAll.results
+      : popularMovies?.results || [];
+
+  const trendingMoviesList = (trendingAll?.results || [])
+    .filter((item) => item.media_type === 'movie')
+    .concat(popularMovies?.results || [])
+    .filter((v, i, arr) => arr.findIndex((x) => x.id === v.id) === i)
+    .slice(0, 18)
+    .map((m) => ({ ...m, media_type: 'movie' }));
+
+  const trendingSeriesList = (trendingAll?.results || [])
+    .filter((item) => item.media_type === 'tv')
+    .concat(popularTV?.results || [])
+    .filter((v, i, arr) => arr.findIndex((x) => x.id === v.id) === i)
+    .slice(0, 18)
+    .map((s) => ({ ...s, media_type: 'tv' }));
+
+  const dayTabs = tvSchedule?.dayTabs || [
+    'All',
+    'Today',
+    'Tomorrow',
+    'Thursday',
+    'Friday',
+    'Saturday',
+    'Sunday',
+    'Monday',
+  ];
+
+  const allAiring = tvSchedule?.airingThisWeek || [];
+  const filteredAiring = allAiring.filter((item) => {
+    if (selectedDay === 'All') return true;
+    return item.dayLabel === selectedDay || item.dayKey === selectedDay;
+  });
+  const displayedAiring = filteredAiring.length > 0 ? filteredAiring : allAiring;
+
+  const upcomingSeasons = tvSchedule?.upcomingSeasons || [];
+
+  const scrollContainer = (
+    ref: React.RefObject<HTMLDivElement | null>,
+    dir: 'left' | 'right'
+  ) => {
+    if (!ref.current) return;
+    const offset = ref.current.clientWidth * 0.75;
+    ref.current.scrollBy({
+      left: dir === 'left' ? -offset : offset,
+      behavior: 'smooth',
+    });
+  };
 
   return (
-    <div className="w-full bg-transparent pb-20">
-      <HeroBanner movies={trending?.results || []} />
+    <div className="w-full bg-transparent text-white pb-16">
+      <HeroBanner movies={heroItems} />
 
-      {/* Seamless Overlap into Cosine-Dissolved Hero Base */}
-      <div className="relative z-20 -mt-10 space-y-10">
-        {/* ShuttleTV-Style Announcement Strip */}
-        <div className="max-w-[1440px] mx-auto px-6 sm:px-10 lg:px-14">
-          <div className="liquid-glass-surface rounded-[18px] px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3 text-[13px] text-white/85">
-              <span className="px-2 py-0.5 rounded-[6px] bg-white text-[#07090d] font-bold text-[11px] tracking-tight">
-                metime
-              </span>
-              <span>
-                Instant HD Movies, Series, Anime &amp; Live Sports with multi-server playback.
-              </span>
-            </div>
-            <div className="flex items-center gap-4 text-[12px] font-medium text-white/70">
+      <div className="relative z-20 -mt-6 pt-6 hero-seam-blend space-y-6">
+        {continueWatching.length > 0 && (
+          <section className="max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-14 py-4">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="font-display text-[20px] sm:text-[22px] font-semibold text-white">
+                Continue Watching
+              </h2>
               <button
                 type="button"
-                onClick={() => setActiveTab('anime')}
-                className="hover:text-white transition-colors cursor-pointer"
+                onClick={() => setActiveTab('watchlist')}
+                className="liquid-glass h-8 px-4 rounded-full text-[12px] font-medium cursor-pointer"
               >
-                Explore Anime →
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('sports')}
-                className="hover:text-white transition-colors cursor-pointer"
-              >
-                Watch Live Sports →
+                View All
               </button>
             </div>
-          </div>
-        </div>
 
-        {continueMovies.length > 0 && (
-          <MediaRow title="Continue Watching" movies={continueMovies} />
+            <div className="flex items-start gap-4 overflow-x-auto scrollbar-hide pb-2">
+              {continueWatching.map((entry, idx) => (
+                <ContinueWatchingCard
+                  key={`${entry.id}-${entry.season || 0}-${entry.episode || 0}-${idx}`}
+                  entry={entry}
+                />
+              ))}
+            </div>
+          </section>
         )}
 
         <MediaRow
-          title="Trending Now"
-          movies={trending?.results || []}
+          title="Popular Picks"
+          movies={(popularMovies?.results || []).map((m) => ({
+            ...m,
+            media_type: 'movie',
+          }))}
+          isLoading={loadingPopularMovies}
+          onViewAll={() => setActiveTab('movies')}
+        />
+
+        <section className="max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-14 py-4">
+          <div className="flex flex-wrap items-center justify-between gap-4 mb-3.5">
+            <h2 className="font-display text-[20px] sm:text-[22px] font-semibold text-white">
+              Airing This Week
+            </h2>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setActiveTab('series')}
+                className="liquid-glass h-8 px-4 rounded-full text-[12px] font-medium cursor-pointer mr-1"
+              >
+                View All
+              </button>
+              <button
+                type="button"
+                onClick={() => scrollContainer(scheduleScrollRef, 'left')}
+                aria-label="Scroll schedule left"
+                className="liquid-glass w-8 h-8 rounded-full flex items-center justify-center cursor-pointer"
+              >
+                <ChevronLeft size={16} />
+              </button>
+              <button
+                type="button"
+                onClick={() => scrollContainer(scheduleScrollRef, 'right')}
+                aria-label="Scroll schedule right"
+                className="liquid-glass w-8 h-8 rounded-full flex items-center justify-center cursor-pointer"
+              >
+                <ChevronRight size={16} />
+              </button>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 overflow-x-auto scrollbar-hide pb-4">
+            {dayTabs.map((day) => {
+              const isActive = selectedDay === day;
+              return (
+                <button
+                  key={day}
+                  type="button"
+                  onClick={() => setSelectedDay(day)}
+                  className={`px-4 py-1.5 rounded-full text-[13px] whitespace-nowrap cursor-pointer transition-all ${
+                    isActive
+                      ? 'liquid-glass-prominent font-semibold'
+                      : 'liquid-glass text-white/80 hover:text-white font-medium'
+                  }`}
+                >
+                  {day}
+                </button>
+              );
+            })}
+          </div>
+
+          <div
+            ref={scheduleScrollRef}
+            className="flex items-start gap-4 overflow-x-auto scrollbar-hide pb-2"
+          >
+            {loadingSchedule
+              ? Array.from({ length: 5 }).map((_, i) => (
+                  <div key={i} className="w-[270px] sm:w-[300px] shrink-0">
+                    <div className="aspect-video rounded-[20px] bg-white/[0.05]" />
+                    <div className="h-4 w-3/4 bg-white/[0.05] rounded-full mt-2.5" />
+                    <div className="h-3 w-1/2 bg-white/[0.05] rounded-full mt-1.5" />
+                  </div>
+                ))
+              : displayedAiring.map((item) => {
+                  const thumb = getBackdropUrl(item.backdropPath, 'w780');
+                  return (
+                    <div
+                      key={item.id}
+                      onClick={() => {
+                        setSelectedMedia({ ...item.show, media_type: 'tv' });
+                        setIsModalOpen(true);
+                      }}
+                      className="w-[270px] sm:w-[300px] shrink-0 group cursor-pointer active:scale-[0.98] transition-transform"
+                    >
+                      <div className="apple-concentric-frame relative aspect-video overflow-hidden">
+                        {thumb ? (
+                          <img
+                            src={thumb}
+                            alt={item.showTitle}
+                            loading="lazy"
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center text-white/40 text-[13px]">
+                            {item.showTitle}
+                          </div>
+                        )}
+
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/25" />
+
+                        <span
+                          className={`absolute top-2.5 left-2.5 px-3 py-0.5 rounded-full text-[11px] font-semibold ${
+                            item.dayLabel === 'Today'
+                              ? 'liquid-glass-prominent'
+                              : 'liquid-glass'
+                          }`}
+                        >
+                          {item.dayLabel}
+                        </span>
+
+                        {item.statusTag && (
+                          <span className="liquid-glass absolute bottom-2.5 left-2.5 px-3 py-0.5 rounded-full text-[11px] font-medium text-sky-300">
+                            {item.statusTag}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 mt-2.5 px-0.5">
+                        <h3 className="text-[14px] font-semibold text-white/95 truncate group-hover:text-white">
+                          {item.showTitle}
+                        </h3>
+                        <span className="shrink-0 text-[11px] font-medium text-white/55">
+                          {item.network}
+                        </span>
+                      </div>
+
+                      <p className="text-[12px] text-white/50 truncate mt-0.5 px-0.5 tabular-nums">
+                        S{item.seasonNumber} · E{item.episodeNumber} ·{' '}
+                        {item.episodeName}
+                      </p>
+                    </div>
+                  );
+                })}
+          </div>
+        </section>
+
+        <section className="max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-14 py-4">
+          <div className="flex items-center justify-between gap-4 mb-4">
+            <h2 className="font-display text-[20px] sm:text-[22px] font-semibold text-white">
+              Upcoming Seasons
+            </h2>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setActiveTab('series')}
+                className="liquid-glass h-8 px-4 rounded-full text-[12px] font-medium cursor-pointer mr-1"
+              >
+                View All
+              </button>
+              <button
+                type="button"
+                onClick={() => scrollContainer(upcomingScrollRef, 'left')}
+                aria-label="Scroll upcoming seasons left"
+                className="liquid-glass w-8 h-8 rounded-full flex items-center justify-center cursor-pointer"
+              >
+                <ChevronLeft size={16} />
+              </button>
+              <button
+                type="button"
+                onClick={() => scrollContainer(upcomingScrollRef, 'right')}
+                aria-label="Scroll upcoming seasons right"
+                className="liquid-glass w-8 h-8 rounded-full flex items-center justify-center cursor-pointer"
+              >
+                <ChevronRight size={16} />
+              </button>
+            </div>
+          </div>
+
+          <div
+            ref={upcomingScrollRef}
+            className="flex items-start gap-4 overflow-x-auto scrollbar-hide pb-2"
+          >
+            {loadingSchedule
+              ? Array.from({ length: 5 }).map((_, i) => (
+                  <div key={i} className="w-[270px] sm:w-[300px] shrink-0">
+                    <div className="aspect-video rounded-[20px] bg-white/[0.05]" />
+                    <div className="h-4 w-3/4 bg-white/[0.05] rounded-full mt-2.5" />
+                    <div className="h-3 w-1/2 bg-white/[0.05] rounded-full mt-1.5" />
+                  </div>
+                ))
+              : upcomingSeasons.map((season) => {
+                  const thumb =
+                    getBackdropUrl(season.backdropPath, 'w780') ||
+                    getPosterUrl(season.posterPath, 'w500');
+                  return (
+                    <div
+                      key={season.id}
+                      onClick={() => {
+                        setSelectedMedia({ ...season.show, media_type: 'tv' });
+                        setIsModalOpen(true);
+                      }}
+                      className="w-[270px] sm:w-[300px] shrink-0 group cursor-pointer active:scale-[0.98] transition-transform"
+                    >
+                      <div className="apple-concentric-frame relative aspect-video overflow-hidden">
+                        {thumb ? (
+                          <img
+                            src={thumb}
+                            alt={season.showTitle}
+                            loading="lazy"
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center text-white/40 text-[13px]">
+                            {season.showTitle}
+                          </div>
+                        )}
+
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/25" />
+
+                        <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5 tabular-nums">
+                          <span className="liquid-glass-prominent px-3 py-0.5 rounded-full text-[11px]">
+                            {season.countdownLabel}
+                          </span>
+                          <span className="liquid-glass px-3 py-0.5 rounded-full text-[11px] font-medium">
+                            Season {season.seasonNumber}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 mt-2.5 px-0.5">
+                        <h3 className="text-[14px] font-semibold text-white/95 truncate group-hover:text-white">
+                          {season.showTitle}
+                        </h3>
+                        <span className="shrink-0 text-[11px] font-medium text-white/55">
+                          {season.network}
+                        </span>
+                      </div>
+
+                      <p className="text-[12px] text-white/50 truncate mt-0.5 px-0.5 tabular-nums">
+                        {season.premiereLabel}
+                      </p>
+                    </div>
+                  );
+                })}
+          </div>
+        </section>
+
+        <MediaRow
+          title="Trending Movies This Week"
+          movies={trendingMoviesList}
+          isLoading={loadingTrending && loadingPopularMovies}
+          onViewAll={() => setActiveTab('movies')}
+        />
+
+        <MediaRow
+          title="Top 10 Movies on metime"
+          movies={(topRatedMovies?.results || []).map((m) => ({
+            ...m,
+            media_type: 'movie',
+          }))}
+          isLoading={loadingTopMovies}
           showRank
         />
 
         <MediaRow
-          title="Popular Movies"
-          movies={(popularMovies?.results || []).map((m: Movie) => ({
-            ...m,
-            media_type: 'movie',
-          }))}
+          title="Trending Series This Week"
+          movies={trendingSeriesList}
+          isLoading={loadingTrending && loadingPopularTV}
+          onViewAll={() => setActiveTab('series')}
         />
 
         <MediaRow
-          title="In Theaters"
-          movies={(nowPlaying?.results || []).map((m: Movie) => ({
+          title="Top 10 Series on metime"
+          movies={(topRatedTV?.results || []).map((m) => ({
             ...m,
-            media_type: 'movie',
-          }))}
-        />
-
-        <MediaRow
-          title="Popular Series"
-          movies={(popularTV?.results || []).map((s: Movie) => ({
-            ...s,
             media_type: 'tv',
           }))}
-        />
-
-        <MediaRow
-          title="Top Rated Movies"
-          movies={(topRatedMovies?.results || []).map((m: Movie) => ({
-            ...m,
-            media_type: 'movie',
-          }))}
-        />
-
-        <MediaRow
-          title="Critically Acclaimed Series"
-          movies={(topRatedTV?.results || []).map((s: Movie) => ({
-            ...s,
-            media_type: 'tv',
-          }))}
+          isLoading={loadingTopTV}
+          showRank
         />
       </div>
     </div>

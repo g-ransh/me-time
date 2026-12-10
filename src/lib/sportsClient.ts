@@ -823,7 +823,6 @@ export async function fetchPublicSportsDirect(): Promise<SportsSnapshot> {
   if (ppvRes.status === 'fulfilled') combined.push(...ppvRes.value);
   if (watchFootyRes.status === 'fulfilled') combined.push(...watchFootyRes.value);
 
-  // Deduplicate by matchKey and merge multi-provider sources
   const map = new Map<string, SportEvent>();
   for (const ev of combined) {
     const key = ev.matchKey || ev.id;
@@ -890,8 +889,6 @@ export async function fetchPublicSportsDirect(): Promise<SportsSnapshot> {
     updatedAt: new Date().toISOString(),
   };
 }
-
-// ── Two-Step Full-Match Sports Replay Client ──
 
 interface ReplaysIndexPayload {
   items?: SportReplayItem[];
